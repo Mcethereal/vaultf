@@ -1,0 +1,2 @@
+# False positive: "key derivation, XSalsa20-Poly1305" in the README source tree (reworded in the next commit)
+ae7cbb9fcaf79c488b8098dc49d8b7215af5e5ac:README.md:generic-api-key:305
