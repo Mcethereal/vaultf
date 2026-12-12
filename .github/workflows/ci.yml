@@ -3,13 +3,24 @@ name: CI
 on:
   push:
     branches: [main, master]
-  pull_request:
-    branches: [main, master]
+  pull_request:          # every PR, whatever its base branch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    name: Test & lint
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +38,22 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Build server, CLI and UI
+        run: npm run build
+
+      - name: CLI smoke test
+        run: |
+          node dist/cli/index.js --version
+          node dist/cli/index.js providers
+          node dist/cli/index.js mcp-config --client cursor
+
+  windows-scripts:
+    name: .bat files are ASCII + CRLF
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-bat.mjs
 
   secrets-scan:
     name: Secret scan (gitleaks)

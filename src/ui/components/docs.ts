@@ -276,8 +276,13 @@ function sectionMcpTools() {
       [
         [code('profile_id'), 'Profile slug — get from list_profiles'],
         [code('category'),   'Optional filter: credential, env, note, mcp, file'],
+        [code('provider'),   'Optional filter by service id: cloudflare, github, zoho...'],
       ]
     )}
+
+    ${h3('list_accounts')}
+    ${p('Every credential the agent may read, grouped by service, across all its profiles. Use it to pick the right account when you have several for one service. <strong>No values</strong>, and extra fields show their names only.')}
+    ${pre('[{ provider: "cloudflare", name: "Cloudflare",\n   accounts: [{ id, label: "Cloudflare - main", profile_id: "work", username, extras: ["Account ID"] }, ...] }, ...]')}
 
     ${h3('get_secret')}
     ${p('Retrieve a decrypted secret by ID. Every call is written to the audit log.')}

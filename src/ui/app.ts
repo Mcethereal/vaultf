@@ -9,10 +9,16 @@ import { renderDocs } from './components/docs.js';
 import { renderMail } from './components/mail.js';
 import { toast } from './components/toast.js';
 import { icon } from './icons.js';
+import { logoMark } from './logo.js';
 
 type Page = 'credentials' | 'agents' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
 
 const PAGES: Page[] = ['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs', 'mail'];
+
+const PAGE_TITLE: Record<Page, string> = {
+  credentials: 'Credentials', connectors: 'Connectors', mail: 'Mail', agents: 'Agents',
+  audit: 'Audit Log', docs: 'Docs', settings: 'Settings',
+};
 
 let currentProfile: string | null = null;
 let currentPage: Page = 'credentials';
@@ -41,7 +47,7 @@ export async function renderApp(root: HTMLElement) {
     root.innerHTML = `
       <div class="unlock-screen">
         <div class="unlock-card">
-          <div class="unlock-icon">&#x274C;</div>
+          <div class="unlock-icon" style="color:var(--danger)">${icon('warning', 32)}</div>
           <div class="unlock-title" style="color:var(--danger)">Server unreachable</div>
           <div class="unlock-sub">Could not reach VaultF on port 4737. Close the VaultF windows and start <code>run.bat</code> again, then refresh this page.</div>
         </div>
@@ -115,7 +121,7 @@ async function buildSidebar() {
   sidebar.innerHTML = `
     <div class="sidebar-header">
       <div class="sidebar-logo">
-        <div class="sidebar-logo-icon">${icon('vault', 16)}</div>
+        <div class="sidebar-logo-mark">${logoMark(30)}</div>
         <span>VaultF</span>
       </div>
     </div>
@@ -197,9 +203,10 @@ function buildTopbar() {
   if (!topbar) return;
   topbar.innerHTML = `
     <div class="topbar-left">
-      <div class="topbar-title">VaultF</div>
+      <div class="topbar-title" id="topbar-crumb"></div>
     </div>
     <div class="topbar-right">
+      <span class="status-pill" title="Agents can authenticate while the vault is unlocked"><span class="pulse-dot"></span>Unlocked</span>
       <button class="theme-toggle" id="btn-theme" title="Toggle light/dark">
         ${document.documentElement.dataset['theme'] === 'dark' ? icon('sun', 16) : icon('moon', 16)}
       </button>
@@ -231,6 +238,12 @@ function navigateTo(page: Page) {
   // late writes into a detached node instead of doubling up buttons/listeners.
   const content = document.createElement('div');
   host.replaceChildren(content);
+  const crumb = document.getElementById('topbar-crumb');
+  if (crumb) {
+    const prof = document.querySelector<HTMLElement>(`.profile-pill[data-profile="${CSS.escape(currentProfile ?? '')}"]`);
+    const scoped = page === 'credentials' || page === 'connectors' || page === 'mail';
+    crumb.innerHTML = `${scoped && prof ? `<span class="crumb-profile">${prof.innerHTML}</span><span class="crumb-sep">/</span>` : ''}<span>${PAGE_TITLE[page]}</span>`;
+  }
   if (page === 'credentials') renderCredentials(content, currentProfile ?? '');
   if (page === 'connectors')  renderConnectors(content, currentProfile ?? '');
   if (page === 'mail')        renderMail(content, currentProfile ?? '');

@@ -1,0 +1,16 @@
+name: Feature or provider request
+description: A new feature, connector or provider logo
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The workflow, not only the feature. Which agent, which service?
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Service (for connector requests)
+      placeholder: e.g. Fly.io, token page https://fly.io/user/personal_access_tokens

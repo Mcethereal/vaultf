@@ -7,6 +7,9 @@
   "engines": {
     "node": ">=22"
   },
+  "bin": {
+    "vaultf": "dist/cli/index.js"
+  },
   "scripts": {
     "postinstall": "node scripts/patch-sodium.mjs",
     "dev": "tsx src/server/index.ts",
@@ -19,7 +22,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit",
-    "mcp:stdio": "tsx src/mcp/stdio.ts"
+    "mcp:stdio": "tsx src/mcp/stdio.ts",
+    "vaultf": "tsx src/cli/index.ts",
+    "brands": "node scripts/gen-brands.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

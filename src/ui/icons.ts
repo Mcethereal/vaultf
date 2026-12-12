@@ -13,9 +13,22 @@ type IconName =
   | 'sun' | 'moon' | 'profile' | 'bolt'
   | 'robot' | 'book' | 'gear' | 'list' | 'file'
   | 'env' | 'mcp' | 'note' | 'search' | 'trash'
-  | 'warning' | 'info' | 'success' | 'external';
+  | 'warning' | 'info' | 'success' | 'external'
+  | 'tag' | 'folder' | 'send' | 'archive' | 'inbox' | 'layers' | 'terminal'
+  | 'pencil' | 'move' | 'mail-open' | 'fingerprint';
 
 const PATHS: Record<IconName, string> = {
+  tag:          '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/>',
+  folder:       '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke-linejoin="round"/>',
+  send:         '<line x1="22" y1="2" x2="11" y2="13" stroke-linecap="round"/><polygon points="22 2 15 22 11 13 2 9 22 2" stroke-linejoin="round"/>',
+  archive:      '<rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" stroke-linecap="round"/>',
+  inbox:        '<path d="M22 12h-6l-2 3h-4l-2-3H2" stroke-linejoin="round"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" stroke-linejoin="round"/>',
+  layers:       '<polygon points="12 2 2 7 12 12 22 7 12 2" stroke-linejoin="round"/><polyline points="2 17 12 22 22 17" stroke-linejoin="round"/><polyline points="2 12 12 17 22 12" stroke-linejoin="round"/>',
+  terminal:     '<rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="6 9 10 12 6 15" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="15" x2="17" y2="15" stroke-linecap="round"/>',
+  pencil:       '<path d="M12 20h9" stroke-linecap="round"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" stroke-linejoin="round"/>',
+  move:         '<path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 5v14" stroke-linecap="round"/>',
+  'mail-open':  '<path d="M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke-linejoin="round"/><path d="M3 9l9 6 9-6" stroke-linejoin="round"/>',
+  fingerprint:  '<path d="M12 11v3a8 8 0 0 1-1 4M8 13v1a12 12 0 0 1-.6 3.8M16 12.5v1.5a16 16 0 0 1-.5 4M5 9a7 7 0 0 1 13.5-2M19 11v2M9.5 6.5A4 4 0 0 1 16 9.5" stroke-linecap="round"/>',
   lock:         '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" stroke-linecap="round"/>',
   unlock:       '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1" stroke-linecap="round"/>',
   key:          '<circle cx="7.5" cy="15.5" r="5.5"/><path d="M12.85 10.15L19 4M17 6l2 2M14 9l2 2" stroke-linecap="round" stroke-linejoin="round"/>',

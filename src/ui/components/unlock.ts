@@ -1,4 +1,5 @@
 import * as api from '../client.js';
+import { logoMark } from '../logo.js';
 
 interface UnlockOptions {
   mode: 'unlock' | 'init';
@@ -9,13 +10,15 @@ export function renderUnlock(root: HTMLElement, opts: UnlockOptions) {
   const isInit = opts.mode === 'init';
 
   root.innerHTML = `
-    <div class="unlock-screen">
+    <div class="unlock-screen unlock-hero">
+      <div class="unlock-bg" aria-hidden="true"><span></span><span></span><span></span></div>
       <div class="unlock-wrap">
         <div style="text-align:center;margin-bottom:8px">
-          <div class="unlock-logo">&#x1F510;</div>
+          <div class="unlock-logo">${logoMark(64)}</div>
         </div>
         <div class="unlock-card">
           <div class="unlock-title">VaultF</div>
+          <div class="unlock-tagline">Local-first credential vault for AI agents</div>
           <div class="unlock-sub">${isInit
             ? 'Set a master passphrase to initialize your vault.'
             : 'Enter your master passphrase to unlock.'
@@ -47,6 +50,9 @@ export function renderUnlock(root: HTMLElement, opts: UnlockOptions) {
           ${!isInit
             ? `<div style="font-size:11px;color:var(--muted);margin-top:14px">Auto-locks after 60 min of inactivity.</div>`
             : ''}
+        </div>
+        <div class="trust-chips">
+          <span>Argon2id</span><span>XSalsa20-Poly1305</span><span>127.0.0.1 only</span><span>No telemetry</span>
         </div>
       </div>
     </div>
