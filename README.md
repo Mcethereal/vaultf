@@ -40,7 +40,7 @@ No cloud. No telemetry. Everything stays on your machine, encrypted at rest.
 **Requirements:** Node.js 22+, npm. No build tools required.
 
 ```bash
-git clone https://github.com/HavenwatchFoundation/vaultf
+git clone https://github.com/Mcethereal/vaultf
 cd vaultf
 ```
 
@@ -274,4 +274,4 @@ The data directory is never inside the repository. `.gitignore` excludes `*.db`,
 
 MIT — see [LICENSE](LICENSE).  
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).  
-GitHub: https://github.com/HavenwatchFoundation/vaultf
+GitHub: https://github.com/Mcethereal/vaultf
