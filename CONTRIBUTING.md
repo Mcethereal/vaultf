@@ -54,8 +54,16 @@ npm run ui
    npm run brands -- ./package/icons
    ```
    Providers Simple Icons does not carry get a monogram (set `mono`).
-3. Optional: add a connector in `src/ui/components/connectors.ts` with the token page URL and fields.
-4. Add a line to `tests/providers.test.ts` if detection needs a special case.
+3. Redraw the README services wall: `npx tsx scripts/readme-art.ts`.
+4. Optional: add a connector in `src/ui/components/connectors.ts` with the token page URL and fields.
+5. Add a line to `tests/providers.test.ts` if detection needs a special case.
+
+## Docs and graphics
+
+- README graphics live in `.github/assets/`. `scripts/readme-art.ts` redraws the banner, architecture diagram and services wall from the app's own logo and provider list.
+- Screenshots and the setup GIF must use a throwaway vault with fake values. Never record a real vault.
+- The in-app Docs page (`src/ui/components/docs.ts`) should match the README when you add a tool or route.
+- If you use a code-graph tool such as graphify, generate it locally: `graphify-out/` is gitignored.
 
 ## What to work on
 
