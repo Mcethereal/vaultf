@@ -302,7 +302,7 @@ The data directory is never inside the repository. `.gitignore` excludes `*.db`,
 src/
 ├── server/          Express API
 │   ├── auth.ts      Unlock, lock, agent auth, change passphrase
-│   ├── crypto.ts    Argon2id key derivation, XSalsa20-Poly1305 encryption
+│   ├── crypto.ts    Argon2id KDF + XSalsa20-Poly1305 field sealing
 │   ├── session.ts   In-memory key holder, auto-lock timer
 │   ├── db.ts        SQLite schema and migrations
 │   ├── profiles.ts  Profile CRUD
