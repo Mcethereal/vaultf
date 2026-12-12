@@ -44,3 +44,7 @@ graphify-out/.graphify_*
 # OS
 .DS_Store
 Thumbs.db
+
+# Internal design docs
+docs/
+
