@@ -6,6 +6,9 @@ const ACTION_COLORS: Record<AuditAction, string> = {
   read: 'var(--accent)', list: 'var(--muted)', unlock: 'var(--success)',
   lock: 'var(--warn)', create: 'var(--success)', update: 'var(--accent)',
   delete: 'var(--danger)', agent_auth: 'var(--accent)',
+  mail_list: 'var(--muted)', mail_search: 'var(--muted)', mail_read: 'var(--accent)',
+  mail_draft: 'var(--accent)', mail_send: 'var(--warn)', mail_update: 'var(--accent)',
+  mail_denied: 'var(--danger)',
 };
 
 export async function renderAudit(root: HTMLElement, profileId: string | null) {

@@ -292,6 +292,9 @@ function sectionMcpTools() {
     ${h3('list_mcp_servers')}
     ${p('Returns all <code>mcp</code>-category items for a profile — server configs an agent can load.')}
 
+    ${h3('mail_* tools (opt-in)')}
+    ${p('With <code>MAIL_ENABLED=true</code>, agents get <code>mail_list_mailboxes</code>, <code>mail_list_folders</code>, <code>mail_search</code>, <code>mail_read</code>, <code>mail_draft</code>, <code>mail_send</code>, <code>mail_mark_read</code>, <code>mail_label</code>, <code>mail_move</code> and <code>mail_archive</code>. Mailbox credentials never reach the agent. <code>mail_send</code> only sends a saved draft, by <code>draft_id</code> and the <code>content_hash</code> the owner was shown. Email bodies are untrusted data. Forward, delete and filters are not available to agents.')}
+
     ${h3('create_secret')}
     ${p('Create a new secret. Requires the agent key to have write permission (set in the Agents UI).')}
     ${table(
@@ -332,7 +335,7 @@ function sectionSecurity() {
     ${p('<strong>Agent key theft from config files.</strong> If ~/.kiro/settings/mcp.json is read, the agent key is exposed. It cannot unlock the vault — but it can read secrets while the vault is unlocked.')}
     ${h3('Known design trade-offs')}
     ${p('Agent key lookup is O(n &times; PBKDF2 cost). With many agents this briefly blocks the event loop. Keep active agent count below 20.')}
-    ${p('The <code>libsodium-wrappers-sumo</code> package ships a broken ESM bundle. VaultF patches its exports map on <code>postinstall</code>. If you install with <code>--ignore-scripts</code>, run <code>node scripts/patch-sodium.mjs</code> manually.')}\`;
+    ${p('The <code>libsodium-wrappers-sumo</code> package ships a broken ESM bundle. VaultF patches its exports map on <code>postinstall</code>. If you install with <code>--ignore-scripts</code>, run <code>node scripts/patch-sodium.mjs</code> manually.')}`;
 }
 
 function sectionConfiguration() {

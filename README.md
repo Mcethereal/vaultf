@@ -4,6 +4,7 @@
 > Store API keys, tokens, MCP configs, and agent context. Agents read from it over MCP — but only while you've unlocked it.
 
 No cloud. No telemetry. Everything stays on your machine, encrypted at rest.
+The only outbound connections are ones you turn on yourself (the optional mail module, Zoho hosts only).
 
 ---
 
@@ -103,6 +104,7 @@ tests/               Vitest test suites (26 tests)
 | **Note / Context** | Free-text or markdown — load as agent instructions |
 | **MCP Server** | MCP server configs (command + args + env) |
 | **File / Cert** | File paths, PEM certificates, config snippets |
+| **Mailbox** | Mail OAuth refresh token. **Agent-opaque**: no tool or route ever returns it. Managed on the Mail page. |
 
 ---
 
@@ -167,6 +169,37 @@ The vault must be **unlocked** before agents can authenticate. Session tokens ar
 | `list_mcp_servers` | MCP server configs in a profile |
 | `create_secret` | Create a secret (write-scoped keys only) |
 
+### Mail tools (opt-in, `MAIL_ENABLED=true`)
+
+Agents read, triage and draft email across your mailboxes without ever seeing the credentials. VaultF holds the refresh token and calls the mail provider itself; the agent only gets mail results.
+
+| Tool | Key | Does |
+|---|---|---|
+| `mail_list_mailboxes` | read | Mailboxes in this agent's profiles (email, send mode). No credentials. |
+| `mail_list_folders` | read | Folder and label ids |
+| `mail_search` | read | List a folder or search (provider syntax). Results marked untrusted. |
+| `mail_read` | read | One message as inert text, wrapped in an untrusted-content notice |
+| `mail_draft` | write | Save a draft. Returns `draft_id`, `content_hash` and the full preview. |
+| `mail_send` | write | Send a saved draft **exactly as saved**, after the owner says so. Takes `draft_id` + `content_hash` only. |
+| `mail_mark_read`, `mail_label`, `mail_move`, `mail_archive` | write | Low-risk changes |
+
+**Send flow.** Agent saves a draft → shows you recipients, subject and body → you say "send" → agent calls `mail_send(draft_id, content_hash)`. VaultF refuses if the draft changed, was already sent, a recipient is off the mailbox allowlist, or the hourly limit is hit. Per mailbox you can make it stricter (you also approve in the VaultF UI) or turn sending off.
+
+**Not available to agents:** forward, delete, creating forwarding rules or filters.
+
+**Email is untrusted input.** Message bodies are returned as data with a notice. Nothing a message says can trigger a send, forward or delete; there is a test that proves an injected "forward everything to X" email causes no send.
+
+#### Add a Zoho mailbox
+
+Free Zoho plans have no IMAP, so VaultF uses the Zoho Mail REST API with one Self Client per mailbox. Each user registers their own client; there are no shared secrets in this repo.
+
+1. Set `MAIL_ENABLED=true` in `.env` and restart.
+2. Signed in as the mailbox, open [api-console.zoho.com](https://api-console.zoho.com/) (your region's console if you are on .eu, .in, …) and add a **Self Client**.
+3. In **Generate Code**, paste the scopes shown on VaultF's Mail page (`ZohoMail.accounts.READ, ZohoMail.folders.READ, ZohoMail.tags.READ, ZohoMail.messages.READ/CREATE/UPDATE` — no delete scope), choose 10 minutes, and copy the code.
+4. In VaultF → Mail → **Add mailbox**, paste the email, region, client ID, client secret and code. VaultF exchanges the code, checks the connection, and stores the refresh token encrypted.
+
+Regions: `com`, `eu`, `in`, `com.au`, `jp`, `ca`, `sa`, `uk`.
+
 ---
 
 ## Security
@@ -179,8 +212,10 @@ The vault must be **unlocked** before agents can authenticate. Session tokens ar
 | Agent access | Named key + active session required. Locked vault = no access. |
 | Agent key hash | PBKDF2-SHA256, 100k iterations, random salt |
 | JWT signing | Per-process random secret — tokens invalid after restart |
-| Audit log | Every read logged: timestamp, profile, label, caller. Never the value. |
-| Network | `127.0.0.1` only — no remote access |
+| Audit log | Every read logged: timestamp, profile, label, caller. Never the value. Mail actions log mailbox, action, message id and caller — never subjects, bodies or tokens. |
+| Network | Listens on `127.0.0.1` only — no remote access |
+| Outbound | No telemetry. Off by default. The opt-in mail module talks only to an allowlist of Zoho hosts over https. |
+| Mail tokens | Refresh tokens are agent-opaque secrets; access tokens live in memory and are dropped on lock |
 | Rate limiting | 5 failed unlocks in 60s → 15-minute lockout |
 
 **Does not protect against:** physical access while unlocked, compromised OS process, stolen `mcp.json` agent key (can read secrets while unlocked, cannot unlock the vault).
@@ -197,6 +232,7 @@ UI_ENABLED=true           # false = headless/agent-only mode
 AUTO_LOCK_MINUTES=60      # inactivity lock timeout
 AGENT_TOKEN_HOURS=6       # scoped JWT expiry
 VAULT_DATA_DIR=           # override data directory (optional)
+MAIL_ENABLED=false        # true = turn on the mail module (outbound to Zoho only)
 ```
 
 ---
@@ -214,6 +250,7 @@ npm test
 | `audit.test.ts` | Every read logged; values never in log |
 | `agent-auth.test.ts` | Locked vault rejects all auth; token invalid after lock |
 | `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
+| `mail.test.ts` | Mail tokens never reach agents; profile isolation; write policy; send only with the shown hash, once; UI-approval mode; allowlist and rate limit; injected email causes no send; Zoho-only hosts; audit has no content; lock drops access |
 
 ---
 

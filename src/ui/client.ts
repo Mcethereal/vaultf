@@ -14,6 +14,15 @@ import type {
   UpdateSecretInput,
   SessionStatus,
 } from '../shared/types.js';
+import type { MailboxSummary, SendMode } from '../mail/types.js';
+
+export type { MailboxSummary, SendMode, Profile };
+
+export interface PendingDraft {
+  id: string; from: string; to: string[]; cc: string[]; bcc: string[];
+  subject: string; body: string; format: 'text' | 'html'; content_hash: string;
+  approved_at: number | null; created_by: string; created_at: number;
+}
 
 let _sessionToken: string | null = null;
 
@@ -42,6 +51,7 @@ export const status = () => req<SessionStatus & { initialized: boolean }>('GET',
 // Auth
 export const initialize = (passphrase: string, first_profile?: string) =>
   req<{ message: string }>('POST', '/init', { passphrase, first_profile });
+export const lock = () => req<{ message: string }>('POST', '/lock');
 export const unlock = (passphrase: string) => req<{ session_token: string }>('POST', '/unlock', { passphrase });
 export const changePassphrase = (old_passphrase: string, new_passphrase: string) =>
   req<{ message: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase });
@@ -76,3 +86,18 @@ export const getAudit = (params: { limit?: number; offset?: number; profile_id?:
   if (params.caller)     q.set('caller',     params.caller);
   return req<{ entries: AuditEntry[]; total: number }>('GET', `/audit?${q}`);
 };
+
+// Mail
+export const mailStatus = () => req<{ enabled: boolean; regions: string[]; scopes: string }>('GET', '/mail/status');
+export const listMailboxes = (profileId: string) => req<MailboxSummary[]>('GET', `/profiles/${profileId}/mailboxes`);
+export const connectMailbox = (profileId: string, d: {
+  email: string; region: string; client_id: string; client_secret: string;
+  label?: string; grant_code?: string; refresh_token?: string;
+}) => req<MailboxSummary>('POST', `/profiles/${profileId}/mailboxes`, d);
+export const testMailbox = (id: string) => req<{ ok: true; folders: number }>('POST', `/mailboxes/${id}/test`);
+export const updateMailbox = (id: string, d: { label?: string; send_mode?: SendMode; sends_per_hour?: number; recipient_allowlist?: string[] }) =>
+  req<MailboxSummary>('PUT', `/mailboxes/${id}`, d);
+export const removeMailbox = (id: string) => req<{ deleted: boolean }>('DELETE', `/mailboxes/${id}`);
+export const listPendingDrafts = (mailboxId: string) => req<PendingDraft[]>('GET', `/mailboxes/${mailboxId}/drafts`);
+export const approveDraft = (id: string) => req<{ approved: boolean }>('POST', `/mail/drafts/${id}/approve`);
+export const discardDraft = (id: string) => req<{ discarded: boolean }>('DELETE', `/mail/drafts/${id}`);

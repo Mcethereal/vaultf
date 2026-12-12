@@ -267,6 +267,12 @@ export async function changePassphrase(
         s.id,
       );
     }
+    // Mail draft payloads are encrypted with the same key
+    const drafts = db.prepare(`SELECT id, payload FROM mail_drafts`).all() as Array<{ id: string; payload: string }>;
+    const updateDraft = db.prepare(`UPDATE mail_drafts SET payload=? WHERE id=?`);
+    for (const d of drafts) {
+      updateDraft.run(encryptField(decryptField(d.payload, oldKey), newKey), d.id);
+    }
     updateBlob.run(newBlob);
   })();
 

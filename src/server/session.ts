@@ -20,6 +20,15 @@ interface Session {
 
 let _session: Session | null = null;
 
+// Modules that keep derived in-memory state (e.g. mail access tokens) register
+// here so that state is dropped the moment the vault locks.
+const _lockListeners = new Set<() => void>();
+
+export function onLock(listener: () => void): () => void {
+  _lockListeners.add(listener);
+  return () => _lockListeners.delete(listener);
+}
+
 export function isLocked(): boolean {
   return _session === null;
 }
@@ -90,6 +99,10 @@ export function lockVault(): void {
   if (_session.autoLockTimer) clearTimeout(_session.autoLockTimer);
   zeroKey(_session.key);
   _session = null;
+
+  for (const listener of _lockListeners) {
+    try { listener(); } catch { /* best-effort */ }
+  }
 
   // Remove all session token files
   const dir = getSessionsDir();

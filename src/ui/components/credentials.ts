@@ -11,6 +11,7 @@ const CAT_LABEL: Record<SecretCategory, string> = {
   note:       'Note / Context',
   mcp:        'MCP Server',
   file:       'File / Cert',
+  mail_oauth: 'Mailbox',
 };
 
 const CAT_DESC: Record<SecretCategory, string> = {
@@ -19,6 +20,7 @@ const CAT_DESC: Record<SecretCategory, string> = {
   note:       'Free-text note or agent context (supports markdown)',
   mcp:        'MCP server config (command + args + env)',
   file:       'File path, certificate, PEM, or config snippet',
+  mail_oauth: 'Connected mailbox (managed on the Mail page)',
 };
 
 const SUBTYPES: Array<{ value: CredentialSubtype; label: string }> = [
@@ -225,6 +227,7 @@ function openAddModal(profileId: string, onDone: () => void) {
       note: 'Content (markdown supported)',
       mcp: 'Display value (optional)',
       file: 'File path or content',
+      mail_oauth: '',
     };
     valueLabel.textContent = labelMap[cat];
     valueInput.placeholder = cat === 'note' ? 'Write your note here...' : 'Paste secret value';

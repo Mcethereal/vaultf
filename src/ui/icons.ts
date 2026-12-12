@@ -4,6 +4,7 @@
  */
 
 type IconName =
+  | 'mail'
   | 'lock' | 'unlock' | 'key' | 'shield'
   | 'vault' | 'eye' | 'eye-off' | 'copy'
   | 'credentials' | 'connectors' | 'agents' | 'audit'
@@ -47,6 +48,7 @@ const PATHS: Record<IconName, string> = {
   env:          '<path d="M4 7h16M4 12h16M4 17h7" stroke-linecap="round"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M17.5 15v-2M17.5 20v-0.5" stroke-linecap="round"/>',
   mcp:          '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4" stroke-linecap="round"/><path d="M7 8h2M11 8h2M15 8h2M7 12h3M12 12h5" stroke-linecap="round"/>',
   note:         '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13" stroke-linecap="round"/><line x1="16" y1="17" x2="8" y2="17" stroke-linecap="round"/><polyline points="10 9 9 9 8 9"/>',
+  mail:         '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6" stroke-linecap="round" stroke-linejoin="round"/>',
   search:       '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke-linecap="round"/>',
   trash:        '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" stroke-linecap="round"/>',
   warning:      '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13" stroke-linecap="round"/><line x1="12" y1="17" x2="12.01" y2="17" stroke-linecap="round"/>',

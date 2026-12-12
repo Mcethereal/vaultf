@@ -87,5 +87,24 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_audit_ts     ON audit_log(ts DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_caller ON audit_log(caller);
     CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action);
+
+    -- Mail drafts saved by agents. The payload (recipients, subject, body) is
+    -- ENCRYPTED. content_hash is a SHA-256 over the canonical payload; mail_send
+    -- must present the same hash, so a draft cannot change after it was shown.
+    CREATE TABLE IF NOT EXISTS mail_drafts (
+      id                TEXT PRIMARY KEY,
+      profile_id        TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      mailbox_id        TEXT NOT NULL REFERENCES secrets(id) ON DELETE CASCADE,
+      payload           TEXT NOT NULL,          -- ENCRYPTED JSON
+      content_hash      TEXT NOT NULL,
+      remote_message_id TEXT,
+      status            TEXT NOT NULL DEFAULT 'draft',  -- draft | sent
+      approved_at       INTEGER,                -- set by the owner in the UI (strict mode)
+      created_by        TEXT NOT NULL,
+      created_at        INTEGER NOT NULL,
+      sent_at           INTEGER
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_mail_drafts_mailbox ON mail_drafts(mailbox_id);
   `);
 }

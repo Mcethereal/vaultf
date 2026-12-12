@@ -20,6 +20,8 @@ import { listSecrets, getSecret } from '../server/secrets.js';
 import { writeAudit } from '../server/audit.js';
 import { agentAuth, verifyAgentToken } from '../server/auth.js';
 import type { AgentClaims } from '../server/auth.js';
+import { registerMailTools } from '../mail/mcp-tools.js';
+import { isMailEnabled } from '../mail/http.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
@@ -259,6 +261,9 @@ export function buildMcpServer(): McpServer {
       return json({ id: s.id, label: s.label, category: s.category });
     },
   );
+
+  // ── mail_* (opt-in: MAIL_ENABLED=true) ───────────────────────────────────
+  if (isMailEnabled()) registerMailTools(server);
 
   return server;
 }

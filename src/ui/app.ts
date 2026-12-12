@@ -6,10 +6,11 @@ import { renderAudit } from './components/audit.js';
 import { renderSettings } from './components/settings.js';
 import { renderConnectors } from './components/connectors.js';
 import { renderDocs } from './components/docs.js';
+import { renderMail } from './components/mail.js';
 import { toast } from './components/toast.js';
 import { icon } from './icons.js';
 
-type Page = 'credentials' | 'agents' | 'audit' | 'settings' | 'connectors' | 'docs';
+type Page = 'credentials' | 'agents' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
 
 let currentProfile: string | null = null;
 let currentPage: Page = 'credentials';
@@ -80,7 +81,7 @@ async function renderLayout(root: HTMLElement) {
 
   window.addEventListener('hashchange', () => {
     const hash = window.location.hash.replace('#', '') as Page;
-    if (['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs'].includes(hash)) {
+    if (['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs', 'mail'].includes(hash)) {
       currentPage = hash;
       navigateTo(hash);
     }
@@ -131,6 +132,9 @@ async function buildSidebar() {
       </div>
       <div class="nav-item ${currentPage==='connectors'  ? 'active' : ''}" data-nav="connectors">
         ${icon('connectors', 16)} Connectors
+      </div>
+      <div class="nav-item ${currentPage==='mail'        ? 'active' : ''}" data-nav="mail">
+        ${icon('mail', 16)} Mail
       </div>
       <div class="nav-item ${currentPage==='agents'      ? 'active' : ''}" data-nav="agents">
         ${icon('agents', 16)} Agents
@@ -215,6 +219,7 @@ function navigateTo(page: Page) {
   if (!content) return;
   if (page === 'credentials') renderCredentials(content, currentProfile ?? '');
   if (page === 'connectors')  renderConnectors(content, currentProfile ?? '');
+  if (page === 'mail')        renderMail(content, currentProfile ?? '');
   if (page === 'agents')      renderAgents(content);
   if (page === 'audit')       renderAudit(content, currentProfile);
   if (page === 'docs')        renderDocs(content);
