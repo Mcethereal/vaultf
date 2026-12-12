@@ -152,7 +152,9 @@ const ctx = await mcp.call("vaultf", "get_context", {
 });
 ```
 
-The vault must be **unlocked** before agents can authenticate. Session tokens are invalid after restart — call `authenticate` again.
+VaultF must be **running and unlocked** before agents can authenticate. `stdio.js` is a thin bridge: it holds no secrets and forwards every call to the running server at `http://127.0.0.1:4737/mcp` (the vault key only ever lives in that process). Agents that speak Streamable HTTP can use that URL directly and pass `agent_key` and `session_token` to `authenticate` themselves. Scoped tokens are invalid after a restart: call `authenticate` again.
+
+If you changed `VAULT_DATA_DIR` or `PORT`, set the same values in the agent's `env` so the bridge finds the session file and the server.
 
 ---
 

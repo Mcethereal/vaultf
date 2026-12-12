@@ -15,7 +15,7 @@ const SEND_MODE_LABEL: Record<api.SendMode, string> = {
 };
 
 export async function renderMail(root: HTMLElement, profileId: string) {
-  root.innerHTML = `<div class="page" style="max-width:760px">
+  root.innerHTML = `<div class="page">
     <div class="page-header">
       <div>
         <div class="page-title">Mail</div>

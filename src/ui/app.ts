@@ -12,8 +12,11 @@ import { icon } from './icons.js';
 
 type Page = 'credentials' | 'agents' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
 
+const PAGES: Page[] = ['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs', 'mail'];
+
 let currentProfile: string | null = null;
 let currentPage: Page = 'credentials';
+let hashListenerAdded = false;
 
 // Toast container — created once
 let _toastContainer: HTMLElement | null = null;
@@ -76,16 +79,22 @@ async function renderLayout(root: HTMLElement) {
   // Build sidebar (async — fetches profiles)
   await buildSidebar();
 
-  // Render initial page
+  // Render the page named in the URL (so reload keeps you where you were)
+  const fromHash = window.location.hash.replace('#', '') as Page;
+  if (PAGES.includes(fromHash)) currentPage = fromHash;
   navigateTo(currentPage);
 
-  window.addEventListener('hashchange', () => {
-    const hash = window.location.hash.replace('#', '') as Page;
-    if (['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs', 'mail'].includes(hash)) {
-      currentPage = hash;
-      navigateTo(hash);
-    }
-  });
+  if (!hashListenerAdded) {
+    hashListenerAdded = true;
+    window.addEventListener('hashchange', async () => {
+      const hash = window.location.hash.replace('#', '') as Page;
+      if (PAGES.includes(hash) && hash !== currentPage) {
+        currentPage = hash;
+        await buildSidebar();
+        navigateTo(hash);
+      }
+    });
+  }
 }
 
 async function buildSidebar() {
@@ -163,7 +172,8 @@ async function buildSidebar() {
     el.addEventListener('click', async () => {
       const page = el.dataset['nav'] as Page;
       currentPage = page;
-      window.location.hash = page;
+      // Update the URL without triggering a second render via hashchange
+      history.replaceState(null, '', `#${page}`);
       await buildSidebar();
       navigateTo(page);
     });
@@ -215,8 +225,12 @@ function buildTopbar() {
 }
 
 function navigateTo(page: Page) {
-  const content = document.getElementById('page-content');
-  if (!content) return;
+  const host = document.getElementById('page-content');
+  if (!host) return;
+  // Each render gets a fresh container. A slower, older render that finishes
+  // late writes into a detached node instead of doubling up buttons/listeners.
+  const content = document.createElement('div');
+  host.replaceChildren(content);
   if (page === 'credentials') renderCredentials(content, currentProfile ?? '');
   if (page === 'connectors')  renderConnectors(content, currentProfile ?? '');
   if (page === 'mail')        renderMail(content, currentProfile ?? '');

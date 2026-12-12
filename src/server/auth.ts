@@ -2,12 +2,13 @@
  * Unlock / lock / agent-auth logic.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { SignJWT, jwtVerify } from 'jose';
 import { randomBytes } from 'node:crypto';
 import { pbkdf2Sync } from 'node:crypto';
-import { getDb } from './db.js';
-import { getSaltPath, getDataDir } from './paths.js';
+import { getDb, closeDb } from './db.js';
+import { getSaltPath, getDataDir, getAuditLogPath, getSessionsDir } from './paths.js';
 import {
   generateSalt,
   deriveKey,
@@ -232,7 +233,7 @@ export async function changePassphrase(
   oldPassphrase: string,
   newPassphrase: string,
   callerIp: string,
-): Promise<void> {
+): Promise<string> {
   // 1. Verify current passphrase
   const saltBuf = readFileSync(getSaltPath());
   const oldKey  = await deriveKey(oldPassphrase, saltBuf);
@@ -278,12 +279,13 @@ export async function changePassphrase(
 
   // 4. Zero old key, create new session with new key
   oldKey.fill(0);
-  createSession(newKey, getAutoLockMinutes());
+  const token = createSession(newKey, getAutoLockMinutes());
 
   await writeAudit({
     profile_id: null, item_id: null, item_label: 'passphrase changed',
     action: 'unlock', caller: 'ui', ip: callerIp,
   });
+  return token;
 }
 
 export async function createAgentKey(
@@ -335,4 +337,28 @@ export function listAgentKeys(): AgentKey[] {
 export function revokeAgentKey(id: string): void {
   const db = getDb();
   db.prepare(`UPDATE agent_keys SET revoked_at = ? WHERE id = ?`).run(Date.now(), id);
+}
+
+// ─── Wipe ────────────────────────────────────────────────────────────────────
+
+/**
+ * Permanently deletes the vault: database, salt, audit log and session files.
+ * Requires the current passphrase. Only files VaultF itself created in the
+ * data directory are removed; the directory and anything else in it stay.
+ */
+export async function wipeVault(passphrase: string): Promise<void> {
+  const saltBuf = readFileSync(getSaltPath());
+  const key = await deriveKey(passphrase, saltBuf);
+  const row = getDb().prepare(`SELECT value FROM meta WHERE key = 'verify_blob'`).get() as { value: string } | undefined;
+  const ok = !!row && verifyKey(row.value, key);
+  key.fill(0);
+  if (!ok) throw new Error('Wrong passphrase');
+
+  lockVault();
+  closeDb();
+  const dir = getDataDir();
+  for (const f of ['vault.db', 'vault.db-wal', 'vault.db-shm']) rmSync(join(dir, f), { force: true });
+  rmSync(getSaltPath(), { force: true });
+  rmSync(getAuditLogPath(), { force: true });
+  rmSync(getSessionsDir(), { recursive: true, force: true });
 }
