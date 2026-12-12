@@ -51,11 +51,15 @@ export const status = () => req<SessionStatus & { initialized: boolean }>('GET',
 // Auth
 export const initialize = (passphrase: string, first_profile?: string) =>
   req<{ message: string }>('POST', '/init', { passphrase, first_profile });
+export const wipe = (passphrase: string) => req<{ wiped: boolean }>('POST', '/wipe', { passphrase, confirm: 'WIPE' });
 export const lock = () => req<{ message: string }>('POST', '/lock');
 export const unlock = (passphrase: string) => req<{ session_token: string }>('POST', '/unlock', { passphrase });
-export const changePassphrase = (old_passphrase: string, new_passphrase: string) =>
-  req<{ message: string; session_token: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase })
-    .then((r) => { setSessionToken(r.session_token); return r; });
+export const changePassphrase = async (old_passphrase: string, new_passphrase: string) => {
+  const r = await req<{ message: string; session_token: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase });
+  // The server starts a new session with the re-derived key; keep the UI signed in
+  setSessionToken(r.session_token);
+  return r;
+};
 
 // Profiles
 export const listProfiles = () => req<Profile[]>('GET', '/profiles');

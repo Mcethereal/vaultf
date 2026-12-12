@@ -40,13 +40,13 @@ export async function mailRequest(
   init: { method?: string; headers?: Record<string, string>; body?: string } = {},
 ): Promise<unknown> {
   if (!isMailEnabled()) throw new Error('Mail is disabled. Set MAIL_ENABLED=true in .env to turn on the mail module.');
-  assertAllowedUrl(url);
+  const host = assertAllowedUrl(url).hostname;
   const f: FetchLike = _fetch ?? (globalThis.fetch as unknown as FetchLike);
   let res: Awaited<ReturnType<FetchLike>>;
   try {
     res = await f(url, init);
   } catch (e: unknown) {
-    throw new MailHttpError(`Network error: ${e instanceof Error ? e.message : String(e)}`, 0);
+    throw new MailHttpError(`Could not reach ${host}. Check your internet connection and that the region is right.`, 0);
   }
   const text = await res.text();
   let body: unknown = null;

@@ -10,8 +10,8 @@ export async function renderAgents(root: HTMLElement) {
       <button class="btn-primary" id="btn-new-agent">+ New agent key</button>
     </div>
     <p class="text-muted text-sm" style="margin-bottom:16px">
-      Agent keys allow AI agents (Freebuff, Kiro, Antigravity) to read credentials after you've unlocked the vault.
-      Each key is shown once �?store it in the agent's MCP config immediately.
+      Agent keys let AI agents (Claude Code, Cursor, Kiro and others) read the profiles you allow, only while the vault is unlocked.
+      Each key is shown once, so store it in the agent's MCP config right away.
     </p>
     <div id="agents-list"></div>
   </div>`;
@@ -69,7 +69,7 @@ export async function renderAgents(root: HTMLElement) {
   await refresh();
 }
 
-function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void) {
+function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void | Promise<void>) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.innerHTML = `
@@ -77,17 +77,18 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void) {
       <div class="modal-title">New Agent Key</div>
       <div class="form-row">
         <label>Agent Name</label>
-        <input id="a-name" placeholder="freebuff" />
+        <input id="a-name" placeholder="e.g. claude-code" autocomplete="off" />
       </div>
       <div class="form-row">
-        <label>Allowed Profiles (comma-separated)</label>
-        <input id="a-profiles" placeholder="profile-slug-1, profile-slug-2" />
-        <div style="font-size:11px;color:var(--muted);margin-top:4px">Use the profile slugs shown in the sidebar. Leave blank to allow all.</div>
+        <label>Allowed Profiles</label>
+        <div id="a-profiles" style="display:flex;flex-direction:column;gap:6px;font-size:13px">
+          <span class="text-muted">Loading profiles...</span>
+        </div>
       </div>
       <div class="form-row">
-        <label>
-          <input type="checkbox" id="a-write" style="width:auto;margin-right:6px" />
-          Allow write access (agent can create secrets)
+        <label style="display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0">
+          <input type="checkbox" id="a-write" style="width:auto" />
+          Allow write access (create secrets, save mail drafts, label/move mail)
         </label>
       </div>
       <div class="modal-actions">
@@ -97,27 +98,44 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void) {
     </div>
   `;
   document.body.appendChild(overlay);
+  overlay.querySelector<HTMLInputElement>('#a-name')?.focus();
+
+  const profBox = overlay.querySelector<HTMLElement>('#a-profiles')!;
+  api.listProfiles().then(profiles => {
+    if (!profiles.length) { profBox.innerHTML = '<span class="text-muted">Create a profile first.</span>'; return; }
+    profBox.innerHTML = profiles.map(p => `
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:400;margin:0">
+        <input type="checkbox" data-profile-check value="${escHtml(p.id)}" style="width:auto" ${profiles.length === 1 ? 'checked' : ''} />
+        <span class="profile-dot" style="background:${escHtml(p.color)}"></span>
+        ${escHtml(p.display)} <span class="text-muted mono" style="font-size:11px">${escHtml(p.id)}</span>
+      </label>`).join('');
+  }).catch(() => { profBox.innerHTML = '<span class="text-danger">Could not load profiles.</span>'; });
+
+  const close = () => overlay.remove();
 
   async function create() {
+    const btn      = overlay.querySelector<HTMLButtonElement>('#a-create')!;
     const name     = (overlay.querySelector<HTMLInputElement>('#a-name')?.value ?? '').trim();
-    const profRaw  = overlay.querySelector<HTMLInputElement>('#a-profiles')?.value ?? '';
     const canWrite = overlay.querySelector<HTMLInputElement>('#a-write')?.checked ?? false;
-    const profiles = profRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const profiles = [...overlay.querySelectorAll<HTMLInputElement>('input[data-profile-check]:checked')].map(c => c.value);
 
-    if (!name)             { toast('Name required', 'error'); return; }
-    if (!profiles.length)  { toast('At least one profile required', 'error'); return; }
+    if (!name)            { toast('Name required', 'error'); return; }
+    if (!profiles.length) { toast('Pick at least one profile', 'error'); return; }
 
+    btn.disabled = true;
     try {
       const created = await api.createAgent({ name, profiles, can_write: canWrite });
-      overlay.remove();
-      onCreated(created);
+      close();
+      await onCreated(created);
     } catch (e: unknown) {
       toast(e instanceof Error ? e.message : 'Failed', 'error');
+      btn.disabled = false;
     }
   }
 
   overlay.querySelector('#a-create')?.addEventListener('click', create);
-  overlay.querySelector('#a-cancel')?.addEventListener('click', () => overlay.remove());
+  overlay.querySelector('#a-cancel')?.addEventListener('click', close);
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter') void create(); });
 }
 
 function showKeyOnce(agent: AgentKeyCreated) {
@@ -137,9 +155,6 @@ function showKeyOnce(agent: AgentKeyCreated) {
         args: [defaultPath],
         env: {
           VAULTF_AGENT_KEY: agent.raw_key,
-          // Optional — the MCP server reads the session file automatically
-          // from the default location. Set this only if your data dir is custom.
-          VAULT_DATA_DIR: '(optional — only needed if you changed VAULT_DATA_DIR in .env)',
         },
       },
     },
@@ -160,7 +175,7 @@ function showKeyOnce(agent: AgentKeyCreated) {
       <label>mcp.json snippet</label>
       <p style="font-size:11px;color:var(--muted);margin-bottom:6px">
         Replace the <code>args</code> path with the actual path to your built VaultF server.
-        The agent reads the session token automatically — no <code>VAULTF_SESSION_FILE</code> needed.
+        VaultF must be running and unlocked; the bridge reads the session token automatically. If you changed <code>VAULT_DATA_DIR</code> or <code>PORT</code>, add the same values to <code>env</code>.
       </p>
       <pre id="snippet-pre" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px;font-size:11px;overflow:auto;color:var(--text);max-height:240px">${escHtml(JSON.stringify(snippet, null, 2))}</pre>
 

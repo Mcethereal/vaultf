@@ -5,11 +5,11 @@ color 0A
 
 echo.
 echo  ==========================================
-echo    VaultF — First-time Setup
+echo    VaultF - First-time Setup
 echo  ==========================================
 echo.
 
-:: ── Check Node.js ──────────────────────────────────────────────────────────
+:: -- Check Node.js ----------------------------------------------------------
 node --version >nul 2>&1
 if errorlevel 1 (
   echo  [ERROR] Node.js is not installed or not in PATH.
@@ -32,7 +32,7 @@ if %NODE_MAJOR% LSS 22 (
 echo  [OK] Node.js:
 node --version
 
-:: ── Create .env if missing ─────────────────────────────────────────────────
+:: -- Create .env if missing -------------------------------------------------
 if not exist ".env" (
   copy ".env.example" ".env" >nul
   echo  [OK] Created .env from .env.example
@@ -40,10 +40,10 @@ if not exist ".env" (
   echo  [OK] .env already exists
 )
 
-:: ── Install dependencies ───────────────────────────────────────────────────
+:: -- Install dependencies ---------------------------------------------------
 echo.
 echo  Installing dependencies...
-echo  (first install compiles better-sqlite3 — may take 1-3 minutes^)
+echo  (first install compiles better-sqlite3 - may take 1-3 minutes^)
 echo.
 
 npm install
@@ -60,16 +60,16 @@ if errorlevel 1 (
 echo.
 echo  [OK] Dependencies installed.
 
-:: ── Build MCP server ───────────────────────────────────────────────────────
+:: -- Build MCP server -------------------------------------------------------
 echo.
 echo  Building MCP server for agent connections...
 npm run build:server
 if errorlevel 1 (
-  echo  [WARN] Build failed — MCP stdio transport won't work until fixed.
+  echo  [WARN] Build failed - MCP stdio transport won't work until fixed.
   echo  You can still use the web UI and HTTP MCP endpoint.
 )
 
-:: ── Done ───────────────────────────────────────────────────────────────────
+:: -- Done -------------------------------------------------------------------
 echo.
 echo  ==========================================
 echo    Setup complete!

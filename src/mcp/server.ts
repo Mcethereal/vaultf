@@ -13,7 +13,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { getSessionsDir } from '../server/paths.js';
 import { isLocked } from '../server/session.js';
 import { listProfiles } from '../server/profiles.js';
 import { listSecrets, getSecret } from '../server/secrets.js';
@@ -25,7 +25,7 @@ import { isMailEnabled } from '../mail/http.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
-function resolveSessionToken(): string | null {
+export function resolveSessionToken(): string | null {
   // 1. Explicit env var
   if (process.env['VAULTF_SESSION_TOKEN']) {
     return process.env['VAULTF_SESSION_TOKEN'];
@@ -35,10 +35,8 @@ function resolveSessionToken(): string | null {
   if (filePath && existsSync(filePath)) {
     return readFileSync(filePath, 'utf8').trim();
   }
-  // 3. Default platform path
-  const defaultPath = process.platform === 'win32' && process.env['LOCALAPPDATA']
-    ? join(process.env['LOCALAPPDATA'], 'VaultF', 'sessions', 'current.token')
-    : join(homedir(), '.vaultf', 'sessions', 'current.token');
+  // 3. The data directory (honours VAULT_DATA_DIR, else the platform default)
+  const defaultPath = join(getSessionsDir(), 'current.token');
   if (existsSync(defaultPath)) {
     return readFileSync(defaultPath, 'utf8').trim();
   }
@@ -64,7 +62,17 @@ function json(data: unknown) {
 
 // ─── Build server ─────────────────────────────────────────────────────────────
 
-export function buildMcpServer(): McpServer {
+export interface BuildOptions {
+  /**
+   * In-process use only (tests, embedding). Over HTTP this must be false: the
+   * caller has to present the session token itself, so the endpoint never
+   * lends the server's own token file to whoever calls it.
+   */
+  readLocalSession?: boolean;
+}
+
+export function buildMcpServer(opts: BuildOptions = {}): McpServer {
+  const readLocal = opts.readLocalSession ?? true;
   const server = new McpServer({ name: 'vaultf', version: '0.1.0' });
 
   // ── authenticate ──────────────────────────────────────────────────────────
@@ -84,10 +92,10 @@ export function buildMcpServer(): McpServer {
     async ({ agent_key, session_token }) => {
       if (isLocked()) return locked();
 
-      const key = agent_key ?? process.env['VAULTF_AGENT_KEY'];
+      const key = agent_key ?? (readLocal ? process.env['VAULTF_AGENT_KEY'] : undefined);
       if (!key) return unauthorized('No agent key provided. Set VAULTF_AGENT_KEY env var or pass agent_key.');
 
-      const token = session_token ?? resolveSessionToken();
+      const token = session_token ?? (readLocal ? resolveSessionToken() : null);
       if (!token) return unauthorized('No session token found. Unlock the vault first (open VaultF UI → enter passphrase).');
 
       try {

@@ -9,6 +9,7 @@ import {
   isVaultInitialized,
   initVault,
   changePassphrase,
+  wipeVault,
 } from './auth.js';
 import { isLocked, getSessionStatus } from './session.js';
 import {
@@ -119,11 +120,24 @@ r.post('/api/change-passphrase', requireUiAuth, wrap(async (req, res) => {
   if (!new_passphrase || new_passphrase.length < 8) return err(res, 'new_passphrase must be at least 8 characters');
   if (old_passphrase === new_passphrase) return err(res, 'New passphrase must differ from the current one');
   try {
+    // A new session is created with the new key: hand the UI its new token
     const session_token = await changePassphrase(old_passphrase, new_passphrase, req.callerIp);
     ok(res, { message: 'Passphrase changed — vault re-encrypted', session_token });
   } catch (e: unknown) {
     return err(res, e instanceof Error ? e.message : 'Failed', 401);
   }
+}));
+
+r.post('/api/wipe', requireUiAuth, wrap(async (req, res) => {
+  const { passphrase, confirm } = req.body as { passphrase?: string; confirm?: string };
+  if (confirm !== 'WIPE') return err(res, 'Type WIPE to confirm');
+  if (!passphrase) return err(res, 'Passphrase required');
+  try {
+    await wipeVault(passphrase);
+  } catch (e: unknown) {
+    return err(res, e instanceof Error && e.message === 'Wrong passphrase' ? 'Wrong passphrase' : 'Wipe failed', 401);
+  }
+  ok(res, { wiped: true });
 }));
 
 // ─── Agent auth ───────────────────────────────────────────────────────────────
@@ -219,14 +233,20 @@ r.post('/api/agents', requireUiAuth, wrap(async (req, res) => {
   };
   if (!name?.trim()) return err(res, 'name required');
   if (!Array.isArray(profiles) || profiles.length === 0) return err(res, 'profiles array required');
+  const known = new Set(listProfiles().map((p) => p.id));
+  const unknown = profiles.filter((p) => typeof p !== 'string' || !known.has(p));
+  if (unknown.length) return err(res, `Unknown profile(s): ${unknown.join(', ')}`);
   const result = await createAgentKey(name.trim(), profiles, can_write ?? false);
+  await writeAudit({ profile_id: null, item_id: result.id, item_label: `agent:${name.trim()}`, action: 'create', caller: 'ui', ip: req.callerIp });
   ok(res, result, 201);
 }));
 
-r.delete('/api/agents/:id', requireUiAuth, (req, res) => {
-  revokeAgentKey(String(req.params['id']));
+r.delete('/api/agents/:id', requireUiAuth, wrap(async (req, res) => {
+  const id = String(req.params['id']);
+  revokeAgentKey(id);
+  await writeAudit({ profile_id: null, item_id: id, item_label: 'agent key revoked', action: 'delete', caller: 'ui', ip: req.callerIp });
   ok(res, { revoked: true });
-});
+}));
 
 // ─── Audit log ────────────────────────────────────────────────────────────────
 
