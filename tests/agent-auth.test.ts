@@ -6,9 +6,10 @@ process.env['VAULT_DATA_DIR'] = tmpDir;
 process.env['AUTO_LOCK_MINUTES'] = '60';
 process.env['AGENT_TOKEN_HOURS'] = '6';
 
-import { initVault, createAgentKey, agentAuth, verifyAgentToken } from '../src/server/auth.js';
+import { initVault, createAgentKey, agentAuth, verifyAgentToken, revokeAgentKey } from '../src/server/auth.js';
 import { lockVault, getSessionToken } from '../src/server/session.js';
 import { closeDb } from '../src/server/db.js';
+import { createProfile } from '../src/server/profiles.js';
 import { rmSync } from 'node:fs';
 
 beforeAll(async () => {
@@ -27,6 +28,21 @@ describe('agent authentication', () => {
     const { scoped_token, profiles } = await agentAuth(raw_key, getSessionToken(), '127.0.0.1');
     expect(typeof scoped_token).toBe('string');
     expect(profiles).toContain('webfixies');
+  });
+
+  it('an all-profiles key covers every profile, including ones added later', async () => {
+    createProfile({ display: 'First' });
+    const { raw_key } = await createAgentKey('all-profiles', ['*'], false);
+    createProfile({ display: 'Added Later' });
+    const { profiles } = await agentAuth(raw_key, getSessionToken(), '127.0.0.1');
+    expect(profiles).toEqual(expect.arrayContaining(['first', 'added-later']));
+    expect(profiles).not.toContain('*');
+  });
+
+  it('a revoked key name gives a clear error when reused', async () => {
+    const { id } = await createAgentKey('reuse-me', ['webfixies'], false);
+    revokeAgentKey(id);
+    await expect(createAgentKey('reuse-me', ['webfixies'], false)).rejects.toThrow(/revoked key/);
   });
 
   it('wrong agent key is rejected', async () => {

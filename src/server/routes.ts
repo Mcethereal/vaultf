@@ -234,7 +234,8 @@ r.post('/api/agents', requireUiAuth, wrap(async (req, res) => {
   if (!name?.trim()) return err(res, 'name required');
   if (!Array.isArray(profiles) || profiles.length === 0) return err(res, 'profiles array required');
   const known = new Set(listProfiles().map((p) => p.id));
-  const unknown = profiles.filter((p) => typeof p !== 'string' || !known.has(p));
+  if (profiles.includes('*') && profiles.length !== 1) return err(res, 'Use either "*" (all profiles) or a list of profiles, not both');
+  const unknown = profiles.filter((p) => typeof p !== 'string' || (p !== '*' && !known.has(p)));
   if (unknown.length) return err(res, `Unknown profile(s): ${unknown.join(', ')}`);
   const result = await createAgentKey(name.trim(), profiles, can_write ?? false);
   await writeAudit({ profile_id: null, item_id: result.id, item_label: `agent:${name.trim()}`, action: 'create', caller: 'ui', ip: req.callerIp });

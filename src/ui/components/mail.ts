@@ -72,6 +72,7 @@ export async function renderMail(root: HTMLElement, profileId: string) {
             <div style="font-weight:600">${escHtml(b.label)}</div>
             <div style="font-size:12px;color:var(--muted)">${escHtml(b.email)} · Zoho (${escHtml(b.region)})</div>
           </div>
+          <span data-test-result style="font-size:12px;max-width:320px"></span>
           <button class="btn-ghost btn-sm" data-act="test">Test</button>
           <button class="btn-danger btn-sm" data-act="remove">Remove</button>
         </div>
@@ -102,11 +103,28 @@ export async function renderMail(root: HTMLElement, profileId: string) {
     const card = listEl.querySelector<HTMLElement>(`[data-box="${CSS.escape(b.id)}"]`)!;
     const field = (n: string) => card.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-field="${n}"]`)!;
 
-    card.querySelector('[data-act="test"]')?.addEventListener('click', async () => {
+    const testBtn = card.querySelector<HTMLButtonElement>('[data-act="test"]')!;
+    const testOut = card.querySelector<HTMLElement>('[data-test-result]')!;
+    testBtn.addEventListener('click', async () => {
+      testBtn.disabled = true;
+      testBtn.textContent = 'Testing…';
+      testOut.style.color = 'var(--muted)';
+      testOut.textContent = 'Contacting Zoho…';
       try {
         const r = await api.testMailbox(b.id);
-        toast(`Connected. ${r.folders} folders found.`, 'success');
-      } catch (e) { toast(errMsg(e), 'error', 6000); }
+        const msg = `Connected. ${r.folders} folders found.`;
+        testOut.style.color = 'var(--success, #16a34a)';
+        testOut.textContent = `✓ ${msg}`;
+        toast(msg, 'success');
+      } catch (e) {
+        const msg = errMsg(e);
+        testOut.style.color = 'var(--danger)';
+        testOut.textContent = `✗ ${msg}`;
+        toast(msg, 'error', 6000);
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = 'Test';
+      }
     });
 
     card.querySelector('[data-act="remove"]')?.addEventListener('click', async () => {

@@ -35,12 +35,25 @@ const BASE = '/api';
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (_sessionToken) headers['Authorization'] = `Bearer ${_sessionToken}`;
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const json = await res.json() as { ok: boolean; data?: T; error?: string };
+  const SERVER_DOWN = 'VaultF server is not running. Close the VaultF windows and start run.bat again.';
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error(SERVER_DOWN);
+  }
+  const text = await res.text();
+  let json: { ok: boolean; data?: T; error?: string };
+  try {
+    json = JSON.parse(text) as typeof json;
+  } catch {
+    // The UI dev server answers with an empty 5xx when the API on port 4737 is down
+    throw new Error(res.status >= 500 ? SERVER_DOWN : `Unexpected response from VaultF (HTTP ${res.status})`);
+  }
   if (!json.ok) throw new Error(json.error ?? 'Request failed');
   return json.data as T;
 }

@@ -23,7 +23,7 @@ import { closeDb } from '../src/server/db.js';
 import { getAuditLog } from '../src/server/audit.js';
 import { getAuditLogPath } from '../src/server/paths.js';
 import { buildMcpServer } from '../src/mcp/server.js';
-import { setMailFetch, assertAllowedUrl, mailRequest, quoteLongIntegers } from '../src/mail/http.js';
+import { setMailFetch, setMailTimeout, assertAllowedUrl, mailRequest, quoteLongIntegers } from '../src/mail/http.js';
 import { connectMailbox, updateMailboxSettings } from '../src/mail/mailboxes.js';
 import { markDraftApproved } from '../src/mail/drafts.js';
 import { resetSendLog } from '../src/mail/service.js';
@@ -349,6 +349,20 @@ describe('mail: network boundary', () => {
     expect(() => assertAllowedUrl('https://evil.example/collect')).toThrow(/allowlist/);
     expect(() => assertAllowedUrl('http://mail.zoho.com/api')).toThrow(/https/);
     expect(() => assertAllowedUrl('https://mail.zoho.com.evil.example/api')).toThrow(/allowlist/);
+  });
+
+  it('gives up on a Zoho host that never answers, with a clear message', async () => {
+    const hanging: FetchLike = (_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+    setMailFetch(hanging);
+    setMailTimeout(50);
+    try {
+      await expect(mailRequest('https://mail.zoho.com/api/accounts')).rejects.toThrow(/did not answer within/);
+    } finally {
+      setMailTimeout(20_000);
+      setMailFetch(fakeZoho);
+    }
   });
 
   it('makes no request at all when MAIL_ENABLED is not true', async () => {

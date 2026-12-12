@@ -26,6 +26,8 @@ import {
   touchSession,
 } from './session.js';
 import { writeAudit } from './audit.js';
+import { listProfiles } from './profiles.js';
+import { ALL_PROFILES } from '../shared/types.js';
 import type { AgentKey } from '../shared/types.js';
 
 // Per-process JWT signing secret — intentionally regenerated on every restart.
@@ -175,7 +177,9 @@ export async function agentAuth(
 
   if (!matched) throw new Error('Invalid agent key');
 
-  const profiles: string[] = JSON.parse(matched.profiles) as string[];
+  const stored: string[] = JSON.parse(matched.profiles) as string[];
+  // ALL_PROFILES ("*") means every profile, including ones created later
+  const profiles: string[] = stored.includes(ALL_PROFILES) ? listProfiles().map((p) => p.id) : stored;
   const expiresInSec = getAgentTokenHours() * 3600;
   const now = Math.floor(Date.now() / 1000);
   const expires_at = (now + expiresInSec) * 1000;
@@ -326,8 +330,12 @@ export async function createAgentKey(
   canWrite: boolean,
 ): Promise<{ id: string; raw_key: string }> {
   const db = getDb();
-  const existing = db.prepare(`SELECT id FROM agent_keys WHERE name = ? AND revoked_at IS NULL`).get(name);
-  if (existing) throw new Error(`Agent key "${name}" already exists`);
+  const existing = db.prepare(`SELECT revoked_at FROM agent_keys WHERE name = ?`).get(name) as { revoked_at: number | null } | undefined;
+  if (existing) {
+    throw new Error(existing.revoked_at
+      ? `The name "${name}" was used by a revoked key. Pick another name.`
+      : `Agent key "${name}" already exists`);
+  }
 
   const raw_key  = randomBytes(40).toString('hex'); // 80-char hex key
   const keySalt  = randomBytes(16).toString('hex');

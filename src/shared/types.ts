@@ -189,3 +189,6 @@ export interface McpServerConfig {
   args: string[];
   env: Record<string, string>;
 }
+
+/** Stored in an agent key's profile list: the key may use every profile, including future ones. */
+export const ALL_PROFILES = '*';

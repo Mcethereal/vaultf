@@ -35,6 +35,11 @@ export function assertAllowedUrl(raw: string): URL {
   return u;
 }
 
+/** Every Zoho call gives up after this long, so the UI and agents never hang. */
+let MAIL_TIMEOUT_MS = 20_000;
+/** Test hook: shorten the timeout. */
+export function setMailTimeout(ms: number): void { MAIL_TIMEOUT_MS = ms; }
+
 export async function mailRequest(
   url: string,
   init: { method?: string; headers?: Record<string, string>; body?: string } = {},
@@ -43,12 +48,20 @@ export async function mailRequest(
   const host = assertAllowedUrl(url).hostname;
   const f: FetchLike = _fetch ?? (globalThis.fetch as unknown as FetchLike);
   let res: Awaited<ReturnType<FetchLike>>;
+  let text: string;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), MAIL_TIMEOUT_MS);
   try {
-    res = await f(url, init);
+    res = await f(url, { ...init, signal: ctrl.signal });
+    text = await res.text();
   } catch (e: unknown) {
+    if (ctrl.signal.aborted) {
+      throw new MailHttpError(`${host} did not answer within ${Math.round(MAIL_TIMEOUT_MS / 1000)} seconds. Check your internet connection or firewall and try again.`, 0);
+    }
     throw new MailHttpError(`Could not reach ${host}. Check your internet connection and that the region is right.`, 0);
+  } finally {
+    clearTimeout(timer);
   }
-  const text = await res.text();
   let body: unknown = null;
   try { body = text ? JSON.parse(quoteLongIntegers(text)) : null; } catch { body = null; }
   if (!res.ok) {
