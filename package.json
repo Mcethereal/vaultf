@@ -1,0 +1,46 @@
+{
+  "name": "vaultf",
+  "version": "0.1.0",
+  "description": "Local-first encrypted identity vault for AI agents",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "node scripts/patch-sodium.mjs",
+    "dev": "tsx src/server/index.ts",
+    "server": "tsx src/server/index.ts",
+    "ui": "vite --port 4738 --host 127.0.0.1",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "build:server": "tsc -p tsconfig.build.json",
+    "build:ui": "vite build",
+    "init": "tsx src/server/index.ts --init-only",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "tsc --noEmit",
+    "mcp:stdio": "tsx src/mcp/stdio.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "better-sqlite3": "^11.6.0",
+    "commander": "^12.1.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "hash-wasm": "^4.13.0",
+    "jose": "^5.9.6",
+    "libsodium-wrappers-sumo": "^0.7.15",
+    "uuid": "^11.0.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/express": "^5.0.0",
+    "@types/libsodium-wrappers-sumo": "^0.7.8",
+    "@types/node": "^22.10.1",
+    "@types/uuid": "^10.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,176 @@
+// ─── Profiles ────────────────────────────────────────────────────────────────
+
+export interface Profile {
+  id: string;
+  display: string;
+  color: string;
+  icon?: string | undefined;
+  created_at: number;
+}
+
+// ─── Secrets ─────────────────────────────────────────────────────────────────
+
+/**
+ * Five broad categories — generic enough to cover any project.
+ *
+ * credential  — API keys, tokens, passwords, OAuth credentials, SSH keys, DB URLs
+ * env         — Environment variables to inject into a process
+ * note        — Free-text notes, markdown, context strings for agents
+ * mcp         — MCP server configs (command + args + env) for agent consumption
+ * file        — Paths or small blobs (certs, PEM files, config snippets)
+ */
+export type SecretCategory = 'credential' | 'env' | 'note' | 'mcp' | 'file';
+
+/**
+ * Credential subtypes — shown as a secondary label inside the credential form.
+ * No user-facing logic depends on this; it's informational + helps agents filter.
+ */
+export type CredentialSubtype =
+  | 'api-key'
+  | 'oauth-token'
+  | 'username-password'
+  | 'ssh-key'
+  | 'database-url'
+  | 'service-account'
+  | 'certificate'
+  | 'webhook-secret'
+  | 'other';
+
+export interface SecretMeta {
+  // ── All categories ───────────────────────────────
+  notes?: string;
+  tags?: string[];
+
+  // ── credential ───────────────────────────────────
+  subtype?: CredentialSubtype;
+  url?: string;
+  url_normalized?: string;
+  username?: string;
+  /** Secondary secret value (e.g. API secret paired with an API key). Stripped from summaries. */
+  secret_value?: string;
+  /** Arbitrary key/value extras — Account ID, Zone ID, Project, etc. */
+  extras?: Array<{ key: string; value: string }>;
+
+  // ── env ──────────────────────────────────────────
+  var_name?: string;
+
+  // ── mcp ──────────────────────────────────────────
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+
+  // ── note ─────────────────────────────────────────
+  markdown?: string;
+
+  // ── file ─────────────────────────────────────────
+  filename?: string;
+  mime_type?: string;
+}
+
+export interface Secret {
+  id: string;
+  profile_id: string;
+  category: SecretCategory;
+  label: string;
+  value: string;
+  metadata: SecretMeta;
+  created_at: number;
+  updated_at: number;
+}
+
+/** Safe version returned to agents — no raw secondary secret */
+export interface SecretSummary {
+  id: string;
+  profile_id: string;
+  category: SecretCategory;
+  label: string;
+  metadata: Omit<SecretMeta, 'secret_value'>;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface CreateSecretInput {
+  profile_id: string;
+  category: SecretCategory;
+  label: string;
+  value: string;
+  metadata?: SecretMeta;
+}
+
+export interface UpdateSecretInput {
+  label?: string;
+  value?: string;
+  metadata?: SecretMeta;
+}
+
+// ─── Agent Keys ──────────────────────────────────────────────────────────────
+
+export interface AgentKey {
+  id: string;
+  name: string;
+  profiles: string[];
+  can_write: boolean;
+  created_at: number;
+  revoked_at: number | null;
+  last_used_at: number | null;
+}
+
+/** Returned once at creation — raw key never stored */
+export interface AgentKeyCreated extends AgentKey {
+  raw_key: string;
+}
+
+// ─── Audit ───────────────────────────────────────────────────────────────────
+
+export type AuditAction =
+  | 'read'
+  | 'list'
+  | 'unlock'
+  | 'lock'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'agent_auth';
+
+export interface AuditEntry {
+  id: string;
+  ts: number;
+  profile_id: string | null;
+  item_id: string | null;
+  item_label: string | null;
+  action: AuditAction;
+  caller: string;
+  ip: string;
+}
+
+// ─── Session ─────────────────────────────────────────────────────────────────
+
+export interface SessionStatus {
+  locked: boolean;
+  profiles_count: number;
+  unlocked_at: number | null;
+  auto_lock_at: number | null;
+}
+
+// ─── API responses ───────────────────────────────────────────────────────────
+
+export interface ApiOk<T> {
+  ok: true;
+  data: T;
+}
+
+export interface ApiError {
+  ok: false;
+  error: string;
+  code?: string;
+}
+
+export type ApiResult<T> = ApiOk<T> | ApiError;
+
+// ─── MCP ─────────────────────────────────────────────────────────────────────
+
+export interface McpServerConfig {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+}

@@ -1,0 +1,91 @@
+/**
+ * SQLite setup and migrations via better-sqlite3.
+ * Fields containing sensitive data are stored as ENCRYPTED TEXT blobs
+ * — the DB itself is not whole-file encrypted (SQLCipher adds weight);
+ * instead every sensitive column is encrypted at the application layer
+ * before it touches SQLite.
+ */
+
+import Database from 'better-sqlite3';
+import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { getDataDir } from './paths.js';
+
+let _db: Database.Database | null = null;
+
+export function getDb(): Database.Database {
+  if (_db) return _db;
+  const dir = getDataDir();
+  mkdirSync(dir, { recursive: true });
+  const dbPath = join(dir, 'vault.db');
+  _db = new Database(dbPath);
+  _db.pragma('journal_mode = WAL');
+  _db.pragma('foreign_keys = ON');
+  runMigrations(_db);
+  return _db;
+}
+
+export function closeDb(): void {
+  if (_db) {
+    _db.close();
+    _db = null;
+  }
+}
+
+// ─── Migrations ──────────────────────────────────────────────────────────────
+
+function runMigrations(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS meta (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS profiles (
+      id         TEXT PRIMARY KEY,
+      display    TEXT NOT NULL,
+      color      TEXT NOT NULL DEFAULT '#6366f1',
+      icon       TEXT,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS secrets (
+      id         TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      category   TEXT NOT NULL DEFAULT 'credential',
+      label      TEXT NOT NULL,          -- ENCRYPTED
+      value      TEXT NOT NULL,          -- ENCRYPTED
+      metadata   TEXT NOT NULL DEFAULT '{}', -- ENCRYPTED JSON
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_secrets_profile ON secrets(profile_id);
+
+    CREATE TABLE IF NOT EXISTS agent_keys (
+      id          TEXT PRIMARY KEY,
+      name        TEXT NOT NULL UNIQUE,
+      key_hash    TEXT NOT NULL,          -- bcrypt-style hash via argon2
+      profiles    TEXT NOT NULL,          -- JSON array of profile slugs
+      can_write   INTEGER NOT NULL DEFAULT 0,
+      created_at  INTEGER NOT NULL,
+      revoked_at  INTEGER,
+      last_used_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id         TEXT PRIMARY KEY,
+      ts         INTEGER NOT NULL,
+      profile_id TEXT,
+      item_id    TEXT,
+      item_label TEXT,
+      action     TEXT NOT NULL,
+      caller     TEXT NOT NULL,
+      ip         TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_ts     ON audit_log(ts DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_caller ON audit_log(caller);
+    CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action);
+  `);
+}

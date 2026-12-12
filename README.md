@@ -1,0 +1,276 @@
+# VaultF
+
+> **Local-first encrypted credential vault for AI agents.**  
+> Store API keys, tokens, MCP configs, and agent context. Agents read from it over MCP — but only while you've unlocked it.
+
+No cloud. No telemetry. Everything stays on your machine, encrypted at rest.
+
+---
+
+## How it works
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                      Your Machine                        │
+│                                                          │
+│  ┌──────────────┐    passphrase     ┌────────────────┐  │
+│  │  You (owner) │ ──────────────→   │   VaultF API   │  │
+│  └──────────────┘                   │  127.0.0.1:4737│  │
+│                                     └───────┬────────┘  │
+│  ┌──────────────┐   agent_key               │           │
+│  │  AI Agent    │ ──────────────→  scoped   │           │
+│  │ (Freebuff,   │   + session_token  JWT    │           │
+│  │  Antigravity)│ ←────────────── 6h expiry │           │
+│  └──────────────┘                           │           │
+│                                     ┌───────▼────────┐  │
+│                                     │  vault.db      │  │
+│                                     │  (encrypted)   │  │
+│                                     │  %LOCALAPPDATA%│  │
+│                                     │  \VaultF\      │  │
+│                                     └────────────────┘  │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Key rule:** vault locked → agents get zero access, regardless of key validity.
+
+---
+
+## Quick start
+
+**Requirements:** Node.js 22+, npm. No build tools required.
+
+```bash
+git clone https://github.com/your-username/vaultf
+cd vaultf
+```
+
+**Windows** — double-click `setup.bat`  
+**Mac / Linux** — run `bash setup.sh`
+
+The setup script: checks Node version → installs deps (~30 seconds, no native compilation) → builds the MCP binary → offers to launch.
+
+After setup, use **`run.bat`** or **`./run.sh`** to start any time.
+
+> Manual start (two terminals):
+> ```bash
+> npm run dev   # API on :4737
+> npm run ui    # UI  on :4738
+> ```
+
+Open **http://127.0.0.1:4738**, set your passphrase, name your first profile.
+
+---
+
+## Project structure
+
+```
+src/
+├── server/          Express API
+│   ├── auth.ts      Unlock, lock, agent auth, change passphrase
+│   ├── crypto.ts    Argon2id key derivation, XSalsa20-Poly1305 encryption
+│   ├── session.ts   In-memory key holder, auto-lock timer
+│   ├── db.ts        SQLite schema and migrations
+│   ├── profiles.ts  Profile CRUD
+│   ├── secrets.ts   Secret CRUD with per-field encryption
+│   ├── audit.ts     Append-only audit log
+│   ├── routes.ts    All REST endpoints
+│   └── middleware.ts Loopback guard, rate limiter, auth guards
+├── mcp/
+│   ├── server.ts    MCP tool definitions (8 tools)
+│   └── stdio.ts     stdio transport entry point
+├── ui/              Vite SPA — vanilla TypeScript
+│   ├── app.ts       Layout, routing, sidebar, topbar
+│   ├── client.ts    Typed fetch wrapper
+│   ├── icons.ts     Inline SVG icon library
+│   └── components/  unlock, credentials, connectors, agents, audit, docs, settings
+└── shared/
+    └── types.ts     Shared TypeScript interfaces
+
+scripts/
+└── patch-sodium.mjs Patches libsodium ESM exports on postinstall
+
+tests/               Vitest test suites (26 tests)
+```
+
+---
+
+## Secret types
+
+| Type | Use for |
+|---|---|
+| **Credential** | API keys, tokens, passwords, OAuth, SSH keys, database URLs |
+| **Env Var** | Environment variables (`VAR_NAME=value`) |
+| **Note / Context** | Free-text or markdown — load as agent instructions |
+| **MCP Server** | MCP server configs (command + args + env) |
+| **File / Cert** | File paths, PEM certificates, config snippets |
+
+---
+
+## Connecting an AI agent via MCP
+
+### 1. Build the MCP server
+```bash
+npm run build:server
+# → dist/mcp/stdio.js
+```
+
+### 2. Create an agent key
+Open **http://127.0.0.1:4738** → **Agents** → **New agent key**.  
+Name it, choose profiles, copy the key — shown once.
+
+### 3. Add to mcp.json
+```json
+{
+  "mcpServers": {
+    "vaultf": {
+      "command": "node",
+      "args": ["/path/to/vaultf/dist/mcp/stdio.js"],
+      "env": {
+        "VAULTF_AGENT_KEY": "<your-key>"
+      }
+    }
+  }
+}
+```
+
+### 4. Use from the agent
+```js
+// Authenticate — reads VAULTF_AGENT_KEY from env
+const { scoped_token } = await mcp.call("vaultf", "authenticate", {});
+
+// Find by name (partial match, case-insensitive)
+const secret = await mcp.call("vaultf", "get_secret_by_label", {
+  scoped_token, profile_id: "work", label: "Cloudflare"
+});
+// → { label: "Cloudflare API Token", value: "cfat_xxx..." }
+
+// Load agent context / instructions
+const ctx = await mcp.call("vaultf", "get_context", {
+  scoped_token, profile_id: "work"
+});
+```
+
+The vault must be **unlocked** before agents can authenticate. Session tokens are invalid after restart — call `authenticate` again.
+
+---
+
+## MCP tools
+
+| Tool | Returns |
+|---|---|
+| `authenticate` | `{ scoped_token, profiles, expires_at }` |
+| `list_profiles` | Profiles this agent can access |
+| `list_secrets` | Secret summaries — no values |
+| `get_secret` | Decrypted secret by ID |
+| `get_secret_by_label` | Decrypted secret by partial name match |
+| `get_context` | All Note/Context items for a profile |
+| `list_mcp_servers` | MCP server configs in a profile |
+| `create_secret` | Create a secret (write-scoped keys only) |
+
+---
+
+## Security
+
+| Property | Implementation |
+|---|---|
+| Encryption | XSalsa20-Poly1305 — every field individually with a unique nonce |
+| Key derivation | Argon2id (m=65536 KiB, t=3, p=1) via hash-wasm — no native code |
+| Key lifetime | Memory only — zeroed on lock, restart, or inactivity |
+| Agent access | Named key + active session required. Locked vault = no access. |
+| Agent key hash | PBKDF2-SHA256, 100k iterations, random salt |
+| JWT signing | Per-process random secret — tokens invalid after restart |
+| Audit log | Every read logged: timestamp, profile, label, caller. Never the value. |
+| Network | `127.0.0.1` only — no remote access |
+| Rate limiting | 5 failed unlocks in 60s → 15-minute lockout |
+
+**Does not protect against:** physical access while unlocked, compromised OS process, stolen `mcp.json` agent key (can read secrets while unlocked, cannot unlock the vault).
+
+---
+
+## Configuration
+
+Copy `.env.example` to `.env`:
+
+```env
+PORT=4737                 # API port (loopback only)
+UI_ENABLED=true           # false = headless/agent-only mode
+AUTO_LOCK_MINUTES=60      # inactivity lock timeout
+AGENT_TOKEN_HOURS=6       # scoped JWT expiry
+VAULT_DATA_DIR=           # override data directory (optional)
+```
+
+---
+
+## Tests
+
+```bash
+npm test
+```
+
+| Suite | Covers |
+|---|---|
+| `crypto.test.ts` | Encrypt/decrypt, wrong key, zeroed key, tampered data |
+| `profile-isolation.test.ts` | Agent scoped to profile A cannot read profile B |
+| `audit.test.ts` | Every read logged; values never in log |
+| `agent-auth.test.ts` | Locked vault rejects all auth; token invalid after lock |
+| `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
+
+---
+
+## Codebase map (graphify)
+
+The repo ships a pre-built knowledge graph in `graphify-out/` for contributors:
+
+```bash
+# Open interactive visualization (382 nodes, 873 edges, 17 communities)
+start graphify-out/graph.html          # Windows
+open  graphify-out/graph.html          # Mac
+
+# Or read the plain-text report
+cat graphify-out/GRAPH_REPORT.md
+```
+
+**God nodes** (most connected — the core abstractions):
+`getDb()` · `toast()` · `req()` · `escHtml()` · `initVault()` · `buildMcpServer()` · `writeAudit()` · `agentAuth()`
+
+**Communities:**
+Auth & Audit · Crypto & Key Derivation · MCP Server & Tools · Express Server · UI Core · Session Management · Profile & Secret CRUD · API Routes · Test Suites
+
+Rebuild after major changes: `pip install graphifyy && python graphify-out/run_detect.py && python graphify-out/run_ast.py && python graphify-out/run_build.py && python graphify-out/run_label.py && python graphify-out/run_html.py`
+
+---
+
+## Data location
+
+| Platform | Path |
+|---|---|
+| Windows | `%LOCALAPPDATA%\VaultF\` |
+| macOS / Linux | `~/.vaultf/` |
+| Custom | `VAULT_DATA_DIR` in `.env` |
+
+The data directory is never inside the repository. `.gitignore` excludes `*.db`, `salt.bin`, `sessions/`, `audit.log`, and `.env`.
+
+> **Note:** `libsodium-wrappers-sumo` ships a broken ESM bundle. VaultF patches it on `postinstall`. If you install with `--ignore-scripts`, run `node scripts/patch-sodium.mjs` manually.
+
+---
+
+## Dependencies
+
+| Package | Purpose |
+|---|---|
+| `@modelcontextprotocol/sdk` | MCP stdio + HTTP transport |
+| `better-sqlite3` | Synchronous SQLite |
+| `commander` | CLI |
+| `dotenv` | `.env` loading |
+| `express` | HTTP server |
+| `hash-wasm` | Argon2id key derivation — WebAssembly, no native compilation |
+| `jose` | JWT signing |
+| `libsodium-wrappers-sumo` | XSalsa20-Poly1305 field encryption — WebAssembly |
+| `uuid` | IDs |
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).  
+Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).

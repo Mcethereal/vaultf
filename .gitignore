@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Vault data — NEVER commit these
+*.db
+*.db-wal
+*.db-shm
+*.bin
+salt.bin
+audit.log
+sessions/
+*.token
+*.backup
+
+# Logs
+logs/
+*.log
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Data directory (Windows)
+# %LOCALAPPDATA%\VaultF\ is outside the repo, but just in case:
+VaultF/
+
+# Graphify knowledge graph — commit graph.json, graph.html, GRAPH_REPORT.md for contributors
+# Exclude cache and intermediate build files
+graphify-out/cache/
+graphify-out/.graphify_*
+
+.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+
+# OS
+.DS_Store
+Thumbs.db
