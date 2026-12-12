@@ -63,7 +63,7 @@ npm run ui
 - README graphics live in `.github/assets/`. `scripts/readme-art.ts` redraws the banner, architecture diagram and services wall from the app's own logo and provider list.
 - Screenshots and the setup GIF must use a throwaway vault with fake values. Never record a real vault.
 - The in-app Docs page (`src/ui/components/docs.ts`) should match the README when you add a tool or route.
-- If you use a code-graph tool such as graphify, generate it locally: `graphify-out/` is gitignored.
+- Refresh the code graph in `graphify-out/` with every change you push: `pip install graphifyy && graphify update .` (no API cost). Commit `graph.json`, `graph.html` and `GRAPH_REPORT.md`.
 
 ## What to work on
 
@@ -78,6 +78,7 @@ Good first contributions:
 - [ ] `npm test` passes
 - [ ] `npm run lint` passes (zero TypeScript errors)
 - [ ] `.bat` files stay ASCII + CRLF (`node scripts/check-bat.mjs`)
+- [ ] Code graph refreshed (`graphify update .`)
 - [ ] No real credentials or vault data files committed
 - [ ] Audit log coverage for any new secret-reading code path
 - [ ] `README.md` updated if you added/changed a public interface (MCP tools, API routes, config options)

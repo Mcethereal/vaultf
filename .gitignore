@@ -29,8 +29,10 @@ logs/
 # %LOCALAPPDATA%\VaultF\ is outside the repo, but just in case:
 VaultF/
 
-# Graphify knowledge graph (generated locally, see CONTRIBUTING.md)
-graphify-out/
+# Graphify knowledge graph — commit graph.json, graph.html, GRAPH_REPORT.md for contributors
+# Exclude cache and intermediate build files
+graphify-out/cache/
+graphify-out/.graphify_*
 
 .vscode/settings.json
 .idea/
@@ -46,3 +48,4 @@ Thumbs.db
 # Internal design docs
 docs/
 
+graphify-out/manifest.json

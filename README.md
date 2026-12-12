@@ -381,6 +381,20 @@ npm test
 
 ---
 
+## Codebase map (graphify)
+
+The repo ships a [graphify](https://pypi.org/project/graphifyy/) knowledge graph of the code in `graphify-out/` (762 nodes, 1,892 edges, 34 communities), so you or your coding agent can find your way around fast:
+
+```bash
+start graphify-out/graph.html        # Windows: interactive map
+open  graphify-out/graph.html        # macOS
+cat graphify-out/GRAPH_REPORT.md     # plain-text report: god nodes, communities, freshness
+```
+
+Refresh it after code changes (no API cost): `pip install graphifyy && graphify update .`
+
+---
+
 ## Contributing
 
 Issues and PRs are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). Security problems go to a private advisory, see [SECURITY.md](SECURITY.md).

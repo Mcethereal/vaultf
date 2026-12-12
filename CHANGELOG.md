@@ -19,8 +19,7 @@ All notable changes to VaultF. The format follows [Keep a Changelog](https://kee
 - MCP tools run inside the API server (`POST /mcp`); `dist/mcp/stdio.js` is a thin bridge.
 - Redesigned unlock screen, top bar and Agents page (tool catalog).
 
-### Removed
-- The committed `graphify-out/` code graph (generated, now gitignored).
+- Refreshed the graphify code graph (`graphify update .`), now 762 nodes.
 
 ## [0.1.0]
 
