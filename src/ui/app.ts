@@ -43,7 +43,7 @@ export async function renderApp(root: HTMLElement) {
         <div class="unlock-card">
           <div class="unlock-icon">&#x274C;</div>
           <div class="unlock-title" style="color:var(--danger)">Server unreachable</div>
-          <div class="unlock-sub">Could not reach VaultF on port 4737. Run <code>npm run dev</code> in D:\\Vault_F.</div>
+          <div class="unlock-sub">Could not reach VaultF on port 4737. Close the VaultF windows and start <code>run.bat</code> again, then refresh this page.</div>
         </div>
       </div>`;
     return;
