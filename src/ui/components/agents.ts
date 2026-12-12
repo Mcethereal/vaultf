@@ -35,7 +35,7 @@ export async function renderAgents(root: HTMLElement) {
         <div class="agent-row" style="${revoked ? 'opacity:0.5' : ''}">
           <div class="agent-name" style="flex:1">${escHtml(a.name)}</div>
           <div>
-            ${a.profiles.map(p => `<span class="badge badge-credential" style="margin-right:4px;font-size:11px">${escHtml(p)}</span>`).join('')}
+            ${a.profiles.map(p => `<span class="badge badge-credential" style="margin-right:4px;font-size:11px">${p === '*' ? 'all profiles' : escHtml(p)}</span>`).join('')}
           </div>
           <span class="badge ${a.can_write ? 'badge-mcp' : 'badge-env'}">${a.can_write ? '✏️ read-write' : '👁 read-only'}</span>
           <span class="agent-status text-muted">${a.last_used_at ? `Last used ${timeAgo(a.last_used_at)}` : 'Never used'}</span>
@@ -87,7 +87,7 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void | Promise<voi
       </div>
       <div class="form-row">
         <label style="display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0">
-          <input type="checkbox" id="a-write" style="width:auto" />
+          <input type="checkbox" id="a-write" />
           Allow write access (create secrets, save mail drafts, label/move mail)
         </label>
       </div>
@@ -103,12 +103,21 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void | Promise<voi
   const profBox = overlay.querySelector<HTMLElement>('#a-profiles')!;
   api.listProfiles().then(profiles => {
     if (!profiles.length) { profBox.innerHTML = '<span class="text-muted">Create a profile first.</span>'; return; }
-    profBox.innerHTML = profiles.map(p => `
+    profBox.innerHTML = `
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:600;margin:0">
+        <input type="checkbox" id="a-all-profiles" />
+        All profiles <span class="text-muted" style="font-weight:400;font-size:12px">(including ones you add later)</span>
+      </label>` + profiles.map(p => `
       <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:400;margin:0">
-        <input type="checkbox" data-profile-check value="${escHtml(p.id)}" style="width:auto" ${profiles.length === 1 ? 'checked' : ''} />
+        <input type="checkbox" data-profile-check value="${escHtml(p.id)}" ${profiles.length === 1 ? 'checked' : ''} />
         <span class="profile-dot" style="background:${escHtml(p.color)}"></span>
         ${escHtml(p.display)} <span class="text-muted mono" style="font-size:11px">${escHtml(p.id)}</span>
       </label>`).join('');
+    const all = profBox.querySelector<HTMLInputElement>('#a-all-profiles')!;
+    const singles = [...profBox.querySelectorAll<HTMLInputElement>('input[data-profile-check]')];
+    all.addEventListener('change', () => {
+      for (const c of singles) { c.disabled = all.checked; if (all.checked) c.checked = true; }
+    });
   }).catch(() => { profBox.innerHTML = '<span class="text-danger">Could not load profiles.</span>'; });
 
   const close = () => overlay.remove();
@@ -117,7 +126,9 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void | Promise<voi
     const btn      = overlay.querySelector<HTMLButtonElement>('#a-create')!;
     const name     = (overlay.querySelector<HTMLInputElement>('#a-name')?.value ?? '').trim();
     const canWrite = overlay.querySelector<HTMLInputElement>('#a-write')?.checked ?? false;
-    const profiles = [...overlay.querySelectorAll<HTMLInputElement>('input[data-profile-check]:checked')].map(c => c.value);
+    const allProfiles = overlay.querySelector<HTMLInputElement>('#a-all-profiles')?.checked ?? false;
+    const profiles = allProfiles ? ['*']
+      : [...overlay.querySelectorAll<HTMLInputElement>('input[data-profile-check]:checked')].map(c => c.value);
 
     if (!name)            { toast('Name required', 'error'); return; }
     if (!profiles.length) { toast('Pick at least one profile', 'error'); return; }
