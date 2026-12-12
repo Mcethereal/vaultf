@@ -120,7 +120,14 @@ npm run build:server
 Open **http://127.0.0.1:4738** → **Agents** → **New agent key**.  
 Name it, choose profiles, copy the key — shown once.
 
-### 3. Add to mcp.json
+### 3. Add to your agent's MCP config
+
+**Claude Desktop on Windows, the easy way:** double-click `connect-claude.bat` and paste the key.
+It finds Claude Desktop's config (normal and Microsoft Store installs), backs it up, adds VaultF,
+keeps your other servers and checks the key. Then fully quit and reopen Claude Desktop.
+(Elsewhere: `node scripts/connect-claude.mjs`.)
+
+**Any other agent:** add this to its MCP config:
 ```json
 {
   "mcpServers": {
