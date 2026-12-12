@@ -1,2 +1,3 @@
-# False positive: "key derivation, XSalsa20-Poly1305" in the README source tree (reworded in the next commit)
+# gitleaks false positives: README prose about the crypto module, not keys
 ae7cbb9fcaf79c488b8098dc49d8b7215af5e5ac:README.md:generic-api-key:305
+c0bcfd7b31fff1dbc97a36f1e6e0391e24c5a360:.gitleaksignore:generic-api-key:1
