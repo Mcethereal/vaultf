@@ -54,7 +54,8 @@ export const initialize = (passphrase: string, first_profile?: string) =>
 export const lock = () => req<{ message: string }>('POST', '/lock');
 export const unlock = (passphrase: string) => req<{ session_token: string }>('POST', '/unlock', { passphrase });
 export const changePassphrase = (old_passphrase: string, new_passphrase: string) =>
-  req<{ message: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase });
+  req<{ message: string; session_token: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase })
+    .then((r) => { setSessionToken(r.session_token); return r; });
 
 // Profiles
 export const listProfiles = () => req<Profile[]>('GET', '/profiles');

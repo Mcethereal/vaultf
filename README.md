@@ -209,11 +209,13 @@ Regions: `com`, `eu`, `in`, `com.au`, `jp`, `ca`, `sa`, `uk`.
 | Encryption | XSalsa20-Poly1305 — every field individually with a unique nonce |
 | Key derivation | Argon2id (m=65536 KiB, t=3, p=1) via hash-wasm — no native code |
 | Key lifetime | Memory only — zeroed on lock, restart, or inactivity |
-| Agent access | Named key + active session required. Locked vault = no access. |
+| Agent access | Named key + active session required. Locked vault = no access. Agent tokens die on lock and on key revocation. |
+| Session file | `sessions/current.token` is an agent handshake token only: useless without an agent key, and never accepted by the owner API |
+| Owner UI token | Memory only, handed to the browser that unlocked; rotated on every unlock and passphrase change |
 | Agent key hash | PBKDF2-SHA256, 100k iterations, random salt |
 | JWT signing | Per-process random secret — tokens invalid after restart |
 | Audit log | Every read logged: timestamp, profile, label, caller. Never the value. Mail actions log mailbox, action, message id and caller — never subjects, bodies or tokens. |
-| Network | Listens on `127.0.0.1` only — no remote access |
+| Network | Listens on `127.0.0.1` only — no remote access. Non-loopback `Host` headers are refused (blocks DNS rebinding). |
 | Outbound | No telemetry. Off by default. The opt-in mail module talks only to an allowlist of Zoho hosts over https. |
 | Mail tokens | Refresh tokens are agent-opaque secrets; access tokens live in memory and are dropped on lock |
 | Rate limiting | 5 failed unlocks in 60s → 15-minute lockout |

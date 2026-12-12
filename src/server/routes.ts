@@ -119,8 +119,8 @@ r.post('/api/change-passphrase', requireUiAuth, wrap(async (req, res) => {
   if (!new_passphrase || new_passphrase.length < 8) return err(res, 'new_passphrase must be at least 8 characters');
   if (old_passphrase === new_passphrase) return err(res, 'New passphrase must differ from the current one');
   try {
-    await changePassphrase(old_passphrase, new_passphrase, req.callerIp);
-    ok(res, { message: 'Passphrase changed — vault re-encrypted' });
+    const session_token = await changePassphrase(old_passphrase, new_passphrase, req.callerIp);
+    ok(res, { message: 'Passphrase changed — vault re-encrypted', session_token });
   } catch (e: unknown) {
     return err(res, e instanceof Error ? e.message : 'Failed', 401);
   }

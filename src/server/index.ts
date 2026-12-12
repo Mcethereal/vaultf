@@ -8,7 +8,7 @@ import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
-import { loopbackOnly, securityHeaders } from './middleware.js';
+import { loopbackOnly, loopbackHostOnly, securityHeaders } from './middleware.js';
 import routes from './routes.js';
 import { getDb } from './db.js';
 import { isVaultInitialized } from './auth.js';
@@ -24,6 +24,7 @@ const app = express();
 // ─── Global middleware ────────────────────────────────────────────────────────
 app.set('trust proxy', false);
 app.use(loopbackOnly);
+app.use(loopbackHostOnly);
 app.use(securityHeaders);
 app.use(express.json({ limit: '1mb' }));
 
