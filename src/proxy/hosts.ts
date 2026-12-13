@@ -70,7 +70,7 @@ export function validateAuth(auth: ApiAuthPlacement): ApiAuthPlacement {
     const name = String(auth.name ?? '').trim();
     if (!HEADER_NAME_RE.test(name)) throw new Error('Header name is not valid');
     const format = String(auth.format ?? '').trim() || '{secret}';
-    if (!/\{secret\}|\{secret2\}|\{basic\}/.test(format)) throw new Error('Header format must contain {secret}, {secret2} or {basic}');
+    if (!/\{secret\}|\{secret2\}|\{basic\}/.test(format)) throw new Error('Header value must contain {secret} (typed literally, not the key itself). VaultF puts the key in for you.');
     if (/[\r\n]/.test(format)) throw new Error('Header format must be one line');
     return { in: 'header', name, format };
   }

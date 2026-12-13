@@ -78,6 +78,8 @@ describe('host allowlist', () => {
     expect(() => parseHostEntry('api.example.com/v1')).toThrow(/no path/);
     expect(() => validateConfig({ hosts: [], auth: { in: 'header', name: 'x', format: '{secret}' } })).toThrow(/at least one/);
     expect(() => validateConfig({ hosts: ['a.com'], auth: { in: 'header', name: 'x-key', format: 'static' } })).toThrow(/\{secret\}/);
+    // An empty value defaults to the bare key
+    expect(validateConfig({ hosts: ['a.com'], auth: { in: 'header', name: 'x-key', format: '' } }).auth).toEqual({ in: 'header', name: 'x-key', format: '{secret}' });
     expect(() => validateConfig({ hosts: ['a.com'], auth: { in: 'header', name: 'bad name', format: '{secret}' } })).toThrow(/Header name/);
   });
 

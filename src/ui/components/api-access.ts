@@ -97,8 +97,8 @@ export async function renderApiAccess(box: HTMLElement, secretId: string, provid
         </div>
         <div class="form-row" id="aa-format-row">
           <label>Header value</label>
-          <input id="aa-format" style="font-family:var(--mono)" placeholder="Bearer {secret}" />
-          <div class="text-muted text-sm" style="margin-top:4px">{secret} is this key, {secret2} the secondary secret, {basic} is base64(username:secret).</div>
+          <input id="aa-format" style="font-family:var(--mono)" placeholder="{secret}" />
+          <div class="text-muted text-sm" style="margin-top:4px">Type the placeholder, never the key itself. {secret} is this key, {secret2} the secondary secret, {basic} is base64(username:secret).</div>
         </div>
         <div class="flex gap-2">
           <button class="btn-primary btn-sm" id="aa-save">Save</button>
@@ -137,6 +137,15 @@ export async function renderApiAccess(box: HTMLElement, secretId: string, provid
     $('#aa-save').addEventListener('click', async () => {
       const inWhere = $<HTMLSelectElement>('#aa-in').value;
       const name = $<HTMLInputElement>('#aa-name').value.trim();
+      const fmtEl = $<HTMLInputElement>('#aa-format');
+      if (inWhere === 'header') {
+        if (!fmtEl.value.trim()) fmtEl.value = '{secret}';
+        if (!/\{secret\}|\{secret2\}|\{basic\}/.test(fmtEl.value)) {
+          toast('Header value must contain {secret}. Type {secret} literally, not the key itself: VaultF fills the key in.', 'error');
+          fmtEl.focus();
+          return;
+        }
+      }
       const config: ApiAccessConfig = {
         hosts: $<HTMLTextAreaElement>('#aa-hosts').value.split(/[\n,]/).map((h) => h.trim()).filter(Boolean),
         auth: inWhere === 'query' ? { in: 'query', name } : { in: 'header', name, format: $<HTMLInputElement>('#aa-format').value.trim() },
