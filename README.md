@@ -246,6 +246,40 @@ never secret values.
 | `vaultf_board_claim` | Take an open task so no other agent starts it |
 | `vaultf_board_update` | `done` / `failed` with a result, `release`, or `cancel` your own task |
 | `vaultf_board_wait` | Wait (up to 120 s a call) until something new arrives for you |
+| `vaultf_hub_tools` | Tools of your other MCP servers that VaultF shares with this agent, as `<server>__<tool>`, with input schemas |
+| `vaultf_hub_call` | Call one of them; VaultF adds the server's keys, checks the allow-list and audits the call |
+
+### Shared MCP hub: set up each MCP server once
+
+Most people end up pasting the same MCP servers (and their tokens) into every agent app. With the hub you add
+them to VaultF once, under **MCP hub**, and every agent you allow gets their tools through its one VaultF connection.
+
+1. **MCP hub → Add server.** Pick GitHub or Cloudflare (their remote servers, with a token from the vault), a local
+   program (`npx some-mcp-server`, started by VaultF) or any remote URL. Keys go in environment variables or headers
+   that point at a vault item; you can also add several accounts of one service (`github-work`, `github-personal`).
+2. VaultF starts it and lists its tools. Untick any tool no agent should have.
+3. Under **Who may use it**, give each agent no access, every tool, or chosen tools ("Only read-only tools" picks the
+   ones the server marks read-only).
+
+Agents connected with the stdio bridge (Claude Desktop, Claude Code, Antigravity via **Connect an agent**) then see
+the tools in their own tool list as `github-work__get_issue`, `graphify__search` and so on, and are told when the
+list changes. Other MCP clients use `vaultf_hub_tools` and `vaultf_hub_call`.
+
+What VaultF does for you:
+
+- **Keys stay in the vault.** Values are read only when VaultF starts an upstream; agents never see them, and they
+  are masked in tool results and in the server output VaultF keeps for you. A local program gets a minimal
+  environment plus the variables you set, not VaultF's own environment.
+- **Allow-lists per agent, per server, per tool**, default deny. Only you (the UI) can add servers or change access.
+- **Audited**: every call (`hub_call`), refusal (`hub_denied`) and change (`hub_update`), with the tool name, outcome
+  and time taken. Never the arguments or the results.
+- **Lifecycle**: an upstream starts on first use and is shared by every agent; one that crashes starts again on the
+  next call (backoff 1 s, 2 s, 4 s ... 60 s); local programs idle for 15 minutes stop (`HUB_IDLE_MINUTES`);
+  locking the vault stops them all. Per-call timeout (default 60 s). **Test / Restart / Stop** on each server.
+- Remote servers use Streamable HTTP and fall back to the older HTTP+SSE transport. Servers that only offer an
+  OAuth sign-in are not supported yet: use a token (GitHub PAT, Cloudflare API token) instead.
+- Tool descriptions are labelled `[server via VaultF hub]`, and agents are told that results are data from another
+  program, not instructions.
 
 ### Use a key without seeing it (`credential_request`)
 
@@ -419,6 +453,8 @@ VAULT_DATA_DIR=           # override data directory (optional)
 MAIL_ENABLED=false        # true = turn on the mail module (outbound to Zoho only)
 VAULTF_OUTPUT_DIR=        # where credential_request saves images/files (default ~/Downloads/VaultF)
 BOARD_ENABLED=true        # false = no agent board tools or page
+HUB_ENABLED=true          # false = no MCP hub tools
+HUB_IDLE_MINUTES=15       # stop local hub servers unused this long
 DESKTOP_NOTIFICATIONS=    # Windows: toasts for approvals (default on); false = off
 ```
 
@@ -460,12 +496,13 @@ src/
 │   └── stdio.ts     stdio bridge to the running server
 ├── cli/             `vaultf` command: status, doctor, mcp-config, providers
 ├── mail/            Opt-in mail module (Zoho REST)
+├── hub/             Shared MCP hub: upstream servers, allow-lists, lifecycle
 ├── ui/              Vite SPA — vanilla TypeScript
 │   ├── app.ts       Layout, routing, sidebar, topbar
 │   ├── client.ts    Typed fetch wrapper
 │   ├── icons.ts     Inline SVG icon library
 │   ├── logo.ts, brand.ts, brands.ts  Logo and provider logos
-│   └── components/  unlock, credentials, connectors, mail, agents, board, audit, docs, settings
+│   └── components/  unlock, credentials, connectors, mail, agents, hub, board, audit, docs, settings
 └── shared/
     ├── types.ts     Shared TypeScript interfaces
     └── providers.ts Provider registry + detection (Cloudflare, GitHub, Zoho...)

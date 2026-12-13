@@ -15,6 +15,11 @@
  * With VAULTF_AGENT_KEY set it also signs in by itself: it hides the
  * scoped_token argument from the agent's tool list and adds a fresh token to
  * every call (VAULTF_AUTO_AUTH=false turns this off).
+ *
+ * MCP hub: in that mode it also lists the hub tools this agent may use (the
+ * owner's other MCP servers, as <server>__<tool>) next to VaultF's own tools,
+ * turns a call to one of them into vaultf_hub_call, and tells the agent when
+ * that list changes (notifications/tools/list_changed).
  */
 
 import 'dotenv/config';
@@ -154,11 +159,77 @@ async function callWithToken(msg: Msg): Promise<Array<Record<string, unknown>>> 
   return post(msg);
 }
 
+// ─── MCP hub tools as native tools ──────────────────────────────────────────
+
+/** Hub tool names contain "__"; VaultF's own tools never do. */
+const isHubName = (name: unknown): name is string => typeof name === 'string' && name.includes('__');
+let hubRevSeen: string | null = null;
+let hubPoll: NodeJS.Timeout | null = null;
+const HUB_POLL_MS = Number(process.env['VAULTF_HUB_POLL_MS'] ?? 30_000);
+
+async function internalCall(name: string, args: Record<string, unknown>): Promise<string | null> {
+  const replies = await callWithToken({ jsonrpc: '2.0', id: `vaultf-bridge-${++internalId}`, method: 'tools/call', params: { name, arguments: args } });
+  const result = replies[0]?.['result'] as { isError?: boolean } | undefined;
+  if (!result || result.isError) return null;
+  return firstText(replies[0]);
+}
+
+/** Appends the agent's hub tools to a tools/list reply (first page only). */
+async function addHubTools(reply: Record<string, unknown>): Promise<void> {
+  const result = reply['result'] as { tools?: Array<Record<string, unknown>> } | undefined;
+  if (!result?.tools) return;
+  let data: { rev?: string; tools?: Array<{ name: string; title?: string; description?: string; input_schema?: Record<string, unknown>; annotations?: Record<string, unknown> }> };
+  try {
+    const t = await internalCall('vaultf_hub_tools', {});
+    if (!t) return;
+    data = JSON.parse(t) as typeof data;
+  } catch { return; }
+  const taken = new Set(result.tools.map((t) => t['name']));
+  for (const t of data.tools ?? []) {
+    if (taken.has(t.name)) continue;
+    result.tools.push({
+      name: t.name,
+      ...(t.title ? { title: t.title } : {}),
+      description: t.description ?? '',
+      inputSchema: t.input_schema ?? { type: 'object' },
+      ...(t.annotations ? { annotations: t.annotations } : {}),
+    });
+  }
+  hubRevSeen = data.rev ?? hubRevSeen;
+  startHubPoll();
+}
+
+/** Checks the hub revision now and then; a change asks the agent to list tools again. */
+function startHubPoll(): void {
+  if (hubPoll || !(HUB_POLL_MS > 0)) return;
+  hubPoll = setInterval(() => {
+    queue = queue.then(async () => {
+      try {
+        const t = await internalCall('vaultf_hub_tools', { rev_only: true });
+        const rev = t ? (JSON.parse(t) as { rev?: string }).rev : undefined;
+        if (rev && hubRevSeen && rev !== hubRevSeen) {
+          hubRevSeen = rev;
+          write({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+        }
+      } catch { /* VaultF down or locked: try again later */ }
+    }).catch(() => undefined);
+  }, HUB_POLL_MS);
+  hubPoll.unref();
+}
+
+/** A call to graphify__search becomes vaultf_hub_call { tool, arguments }. */
+function toHubCall(msg: Msg): Msg {
+  const params = msg.params ?? {};
+  const args = (params['arguments'] as Record<string, unknown> | undefined) ?? {};
+  return { ...msg, params: { name: 'vaultf_hub_call', arguments: { tool: params['name'], arguments: args } } };
+}
+
 async function forward(msg: Msg): Promise<void> {
   const isRequest = msg.id !== undefined && msg.id !== null && typeof msg.method === 'string';
   let replies: Array<Record<string, unknown>>;
   try {
     const isToolCall = msg.method === 'tools/call' && (msg.params?.['name'] as string | undefined) !== 'authenticate';
+    if (AUTO && isToolCall && isHubName(msg.params?.['name'])) msg = toHubCall(msg);
     replies = AUTO && isToolCall ? await callWithToken(msg) : await post(withCredentials(msg));
   } catch (e) {
     if (!isRequest) return;
@@ -181,7 +252,10 @@ async function forward(msg: Msg): Promise<void> {
     return;
   }
   for (const r of replies) {
-    if (AUTO && msg.method === 'tools/list') hideTokenArg(r);
+    if (AUTO && msg.method === 'tools/list') {
+      hideTokenArg(r);
+      if (!msg.params?.['cursor']) await addHubTools(r);
+    }
     if (AUTO && msg.method === 'initialize') {
       const result = r['result'] as { instructions?: string } | undefined;
       if (result) result.instructions = AUTO_INSTRUCTIONS;

@@ -15,6 +15,7 @@ export type HubEvent =
   | { type: 'audit'; action: string; caller: string; label: string | null; profile_id: string | null }
   | { type: 'board'; rev: number }
   | { type: 'agents' }
+  | { type: 'hub'; rev: string }
   | { type: 'approval'; kind: ApprovalKind; id: string; agent: string; title: string; detail: string }
   | { type: 'lock' };
 

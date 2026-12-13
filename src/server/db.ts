@@ -146,6 +146,29 @@ function runMigrations(db: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_board_rev    ON board_items(rev);
     CREATE INDEX IF NOT EXISTS idx_board_thread ON board_items(thread_id);
+
+    -- Shared MCP hub: the owner's other MCP servers, proxied for agents.
+    -- config (command, args, URL, env/header bindings) is ENCRYPTED; bindings
+    -- point at vault secrets by id. tools_cache is the upstream's last tool
+    -- list (names and schemas, not secret).
+    CREATE TABLE IF NOT EXISTS hub_servers (
+      id          TEXT PRIMARY KEY,
+      name        TEXT NOT NULL UNIQUE,      -- tool prefix: <name>__<tool>
+      enabled     INTEGER NOT NULL DEFAULT 1,
+      config      TEXT NOT NULL,             -- ENCRYPTED JSON
+      tools_cache TEXT,
+      created_at  INTEGER NOT NULL,
+      updated_at  INTEGER NOT NULL
+    );
+
+    -- Which agent may use which upstream tools. tools is a JSON list, ["*"] = all.
+    CREATE TABLE IF NOT EXISTS hub_access (
+      server_id  TEXT NOT NULL REFERENCES hub_servers(id) ON DELETE CASCADE,
+      agent_id   TEXT NOT NULL REFERENCES agent_keys(id) ON DELETE CASCADE,
+      tools      TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (server_id, agent_id)
+    );
   `);
 
   // Columns added after the first release. ALTER TABLE has no IF NOT EXISTS.
