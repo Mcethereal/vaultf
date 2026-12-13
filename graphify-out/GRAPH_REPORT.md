@@ -1,17 +1,17 @@
 # Graph Report - vaultf  (2026-12-13)
 
 ## Corpus Check
-- 123 files · ~112,536 words
+- 125 files · ~115,634 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: .bat 6, (none) 5, .example 1)
 
 ## Summary
-- 1352 nodes · 4078 edges · 49 communities (43 shown, 6 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 53 edges (avg confidence: 0.85)
+- 1376 nodes · 4203 edges · 54 communities (47 shown, 7 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 55 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `46e4bc5e`
+- Built from commit: `b1103f92`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -41,8 +41,8 @@
 - body
 - package.json
 - updates
-- secrets.ts
-- proxy/types.ts
+- shared/types.ts
+- getDb
 - board.ts
 - proxy/service.ts
 - mailboxes.ts
@@ -60,31 +60,36 @@
 - hub/store.ts
 - hub.ts
 - icon
+- zoho.ts
+- server/routes.ts
 - api-access.ts
+- ZohoProvider
+- secrets.ts
+- MailProvider
 
 ## God Nodes (most connected - your core abstractions)
-1. `getDb()` - 94 edges
+1. `getDb()` - 101 edges
 2. `escHtml()` - 57 edges
 3. `req()` - 54 edges
 4. `icon()` - 53 edges
 5. `toast()` - 49 edges
-6. `buildMcpServer()` - 39 edges
-7. `writeAudit()` - 37 edges
-8. `agentAuth()` - 36 edges
-9. `redactText()` - 31 edges
-10. `createAgentKey()` - 29 edges
+6. `buildMcpServer()` - 41 edges
+7. `agentAuth()` - 38 edges
+8. `writeAudit()` - 37 edges
+9. `createAgentKey()` - 31 edges
+10. `publish()` - 31 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Ground rules` --references--> `writeAudit()`  [INFERRED]
   CONTRIBUTING.md → src/server/audit.ts
-- `tile()` --calls--> `getProvider()`  [EXTRACTED]
-  scripts/readme-art.ts → src/shared/providers.ts
 - `readTokenFile()` --calls--> `getSessionsDir()`  [EXTRACTED]
   tests/session-token.test.ts → src/server/paths.ts
-- `registerWorkRoutes()` --indirect_call--> `requireUiAuth()`  [INFERRED]
-  src/work/routes.ts → src/server/middleware.ts
+- `approve()` --calls--> `getSecret()`  [EXTRACTED]
+  tests/credential-request.test.ts → src/server/secrets.ts
+- `tile()` --calls--> `getProvider()`  [EXTRACTED]
+  scripts/readme-art.ts → src/shared/providers.ts
 - `connect()` --calls--> `buildMcpServer()`  [EXTRACTED]
-  tests/hub.test.ts → src/mcp/server.ts
+  tests/board.test.ts → src/mcp/server.ts
 
 ## Import Cycles
 - 2-file cycle: `src/ui/app.ts -> src/ui/components/agents.ts -> src/ui/app.ts`
@@ -98,43 +103,43 @@
 - 3-file cycle: `src/ui/app.ts -> src/ui/components/credentials.ts -> src/ui/brand.ts -> src/ui/app.ts`
 - 3-file cycle: `src/ui/app.ts -> src/ui/components/connectors.ts -> src/ui/brand.ts -> src/ui/app.ts`
 
-## Communities (49 total, 6 thin omitted)
+## Communities (54 total, 7 thin omitted)
 
 ### Community 0 - "app.ts"
 Cohesion: 0.09
-Nodes (34): buildSidebar(), buildTopbar(), ensureToastContainer(), navigateTo(), Page, PAGE_TITLE, PAGES, renderApp() (+26 more)
+Nodes (36): buildSidebar(), buildTopbar(), ensureToastContainer(), navigateTo(), Page, PAGE_TITLE, PAGES, renderApp() (+28 more)
 
 ### Community 1 - "auth.ts"
 Cohesion: 0.06
-Nodes (95): express, @modelcontextprotocol/sdk, vitest, mountMcpHttp(), buildMcpServer(), BuildOptions, json(), locked() (+87 more)
+Nodes (93): express, @modelcontextprotocol/sdk, vitest, mountMcpHttp(), buildMcpServer(), BuildOptions, json(), locked() (+85 more)
 
 ### Community 2 - "devDependencies"
 Cohesion: 0.12
 Nodes (16): devDependencies, tsx@^4.19.2, @types/better-sqlite3@^7.6.12, @types/express@^5.0.0, @types/libsodium-wrappers-sumo@^0.7.8, @types/node@^22.10.1, @types/uuid@^10.0.0, typescript@^5.7.2 (+8 more)
 
 ### Community 3 - "client.ts"
-Cohesion: 0.08
-Nodes (42): approveDraft(), BoardAgent, BoardSnapshot, cancelBoardItem(), ClientId, ClientInfo, ConnectResult, createProfile() (+34 more)
+Cohesion: 0.09
+Nodes (35): AgentKey, AgentKeyCreated, approveDraft(), BoardAgent, BoardSnapshot, ClientId, ClientInfo, ConnectResult (+27 more)
 
 ### Community 4 - "board/store.ts"
-Cohesion: 0.05
-Nodes (127): Agent, auth(), box, fail(), json(), kinds, page(), registerBoardTools() (+119 more)
+Cohesion: 0.09
+Nodes (64): Agent, auth(), box, fail(), json(), kinds, page(), registerBoardTools() (+56 more)
 
 ### Community 5 - "ci.yml"
 Cohesion: 0.06
 Nodes (37): concurrency, cancel-in-progress, group, GITHUB_TOKEN, jobs, secrets-scan, test, windows-scripts (+29 more)
 
 ### Community 6 - "stdio.ts"
-Cohesion: 0.17
-Nodes (20): BOARD_HOW_TO, addHubTools(), AUTO_INSTRUCTIONS, callWithToken(), firstText(), forward(), hideTokenArg(), HttpError (+12 more)
+Cohesion: 0.16
+Nodes (21): BOARD_HOW_TO, MEMORY_HOW_TO, addHubTools(), AUTO_INSTRUCTIONS, callWithToken(), firstText(), forward(), hideTokenArg() (+13 more)
 
 ### Community 7 - "compilerOptions"
 Cohesion: 0.07
 Nodes (28): compilerOptions, incremental, module, moduleResolution, outDir, target, tsBuildInfoFile, exclude (+20 more)
 
 ### Community 8 - "docs.ts"
-Cohesion: 0.36
-Nodes (19): callout(), code(), DocSection, h2(), h3(), p(), pre(), renderSection() (+11 more)
+Cohesion: 0.31
+Nodes (21): callout(), code(), DocSection, h2(), h3(), p(), pre(), renderDocs() (+13 more)
 
 ### Community 9 - "scripts"
 Cohesion: 0.12
@@ -146,11 +151,11 @@ Nodes (8): APP_NAME, APP_VERSION, DEFAULT_IDLE_MINUTES, DEFAULT_PORT, LIMITS, LO
 
 ### Community 11 - "proxy/routes.ts"
 Cohesion: 0.21
-Nodes (19): showBindings(), deleteGrant(), findGrant(), getGrant(), listGrants(), requestGrant(), Row, setGrant() (+11 more)
+Nodes (17): isBoardEnabled(), showBindings(), listDraftRecords(), isMailEnabled(), listMailboxes(), deleteGrant(), listGrants(), ok() (+9 more)
 
 ### Community 12 - "clients.ts"
 Cohesion: 0.06
-Nodes (49): askHidden(), BRIDGE, fail(), LIB, main(), ROOT, say(), body (+41 more)
+Nodes (50): askHidden(), BRIDGE, fail(), LIB, main(), ROOT, say(), body (+42 more)
 
 ### Community 13 - "errors.ts"
 Cohesion: 0.25
@@ -161,20 +166,20 @@ Cohesion: 0.50
 Nodes (3): kill_port(), run.sh script, setup.sh script
 
 ### Community 15 - "mail/service.ts"
-Cohesion: 0.10
-Nodes (48): claimDraftForSend(), draftHash(), fromRow(), getDraftRecord(), releaseDraftClaim(), Row, saveDraftRecord(), StoredDraft (+40 more)
+Cohesion: 0.08
+Nodes (61): auth(), registerHubTools(), text(), claimDraftForSend(), draftHash(), fromRow(), getDraftRecord(), releaseDraftClaim() (+53 more)
 
 ### Community 17 - "VaultF"
 Cohesion: 0.10
 Nodes (20): Agents working together: the agent board, Approvals pop up, pages update live, CLI, Codebase map (graphify), Configuration, Contributing, Credits, Data location (+12 more)
 
 ### Community 18 - "credentials.ts"
-Cohesion: 0.08
-Nodes (42): root, tile(), toSummary(), BY_ID, DetectInput, detectProvider(), getProvider(), hostOf() (+34 more)
+Cohesion: 0.11
+Nodes (33): root, tile(), BY_ID, DetectInput, detectProvider(), getProvider(), hostOf(), ProviderInfo (+25 more)
 
 ### Community 19 - "escHtml"
-Cohesion: 0.08
-Nodes (42): AgentKey, AgentKeyCreated, connectAgent(), connectClients(), createAgent(), decideApiGrant(), listAgents(), listApprovals() (+34 more)
+Cohesion: 0.07
+Nodes (46): connectAgent(), connectClients(), createAgent(), createSecret(), decideApiGrant(), listApprovals(), listProfiles(), listSecrets() (+38 more)
 
 ### Community 20 - "attributes"
 Cohesion: 0.12
@@ -200,25 +205,25 @@ Nodes (14): author, bin, vaultf, bugs, url, description, engines, node (+6 more)
 Cohesion: 0.18
 Nodes (10): dependency-type, dev-dependencies, interval, updates, directory, groups, open-pull-requests-limit, package-ecosystem (+2 more)
 
-### Community 26 - "secrets.ts"
-Cohesion: 0.12
-Nodes (19): WriteAuditInput, isOpaqueCategory(), normalizeUrl(), RawRow, AGENT_OPAQUE_CATEGORIES, ALL_PROFILES, ApiError, ApiOk (+11 more)
+### Community 26 - "shared/types.ts"
+Cohesion: 0.15
+Nodes (15): ALL_PROFILES, ApiError, ApiOk, ApiResult, AuditEntry, CredentialSubtype, McpServerConfig, Profile (+7 more)
 
-### Community 27 - "proxy/types.ts"
-Cohesion: 0.17
-Nodes (14): FORBIDDEN_AGENT_HEADERS, HostEntry, isUrlAllowed(), normalizeHosts(), parseHostEntry(), refusedHeaders(), validateAuth(), validateConfig() (+6 more)
+### Community 27 - "getDb"
+Cohesion: 0.09
+Nodes (74): getDb(), publish(), AcquireInput, acquireLocks(), acquireLocksWaiting(), breakLock(), changed(), Conflict (+66 more)
 
 ### Community 28 - "board.ts"
-Cohesion: 0.17
-Nodes (22): escHtml(), clearBoardFinished(), getBoard(), getBoardItem(), ago(), avatar(), AVATAR_COLORS, card() (+14 more)
+Cohesion: 0.12
+Nodes (25): cancelBoardItem(), clearBoardFinished(), deleteBoardItem(), getBoard(), getBoardItem(), handoffBoardItem(), postBoard(), ago() (+17 more)
 
 ### Community 29 - "proxy/service.ts"
-Cohesion: 0.12
-Nodes (27): markGrantUsed(), scrubError(), scrubSecrets(), SECRET_MASK, secretVariants(), audit(), authValues(), credentialRequest() (+19 more)
+Cohesion: 0.07
+Nodes (47): findGrant(), getGrant(), markGrantUsed(), requestGrant(), Row, setGrant(), toGrant(), FORBIDDEN_AGENT_HEADERS (+39 more)
 
 ### Community 30 - "mailboxes.ts"
-Cohesion: 0.05
-Nodes (50): assertAllowedUrl(), extractError(), idList(), MailHttpError, mailRequest(), quoteLongIntegers(), setMailFetch(), setMailTimeout() (+42 more)
+Cohesion: 0.18
+Nodes (21): CATEGORY, ConnectInput, connectMailbox(), getAccessToken(), getMailbox(), Mailbox, MailboxSettings, testMailbox() (+13 more)
 
 ### Community 31 - "contact_links"
 Cohesion: 0.33
@@ -249,16 +254,16 @@ Cohesion: 0.67
 Nodes (3): repository, type, url
 
 ### Community 40 - "MCP tools"
-Cohesion: 0.33
-Nodes (6): Add a Zoho mailbox, Big projects in parallel: split work, lock files, Mail tools (opt-in, `MAIL_ENABLED=true`), MCP tools, Shared MCP hub: set up each MCP server once, Use a key without seeing it (`credential_request`)
+Cohesion: 0.29
+Nodes (7): Add a Zoho mailbox, Big projects in parallel: split work, lock files, Mail tools (opt-in, `MAIL_ENABLED=true`), MCP tools, Shared MCP hub: set up each MCP server once, Shared project memory, Use a key without seeing it (`credential_request`)
 
 ### Community 44 - "server/routes.ts"
-Cohesion: 0.05
-Nodes (57): isBoardEnabled(), discardDraftRecord(), listDraftRecords(), markDraftApproved(), isMailEnabled(), listMailboxes(), Content, registerProxyTools() (+49 more)
+Cohesion: 0.07
+Nodes (34): hub, HubEvent, subscribe(), app, __dirname, INIT_ONLY, PORT, approvalsSafe() (+26 more)
 
 ### Community 45 - "hub/store.ts"
 Cohesion: 0.07
-Nodes (69): callUpstream(), discoverTools(), dropUpstream(), idleMs(), resolveBinding(), restartUpstream(), scrubFor(), startHubHousekeeping() (+61 more)
+Nodes (65): callUpstream(), discoverTools(), dropUpstream(), idleMs(), resolveBinding(), restartUpstream(), scrubFor(), startHubHousekeeping() (+57 more)
 
 ### Community 46 - "hub.ts"
 Cohesion: 0.09
@@ -266,29 +271,45 @@ Nodes (27): HubServerConfig, createHubServer(), deleteHubServer(), getHub(), Hub
 
 ### Community 47 - "icon"
 Cohesion: 0.21
-Nodes (13): connectMailbox(), mailStatus(), renderDocs(), render(), errMsg(), openAddModal(), renderMail(), mailboxCard() (+5 more)
+Nodes (12): connectMailbox(), wipe(), errMsg(), openAddModal(), renderMail(), mailboxCard(), refresh(), SEND_MODE_LABEL (+4 more)
+
+### Community 48 - "zoho.ts"
+Cohesion: 0.15
+Nodes (17): assertAllowedUrl(), extractError(), MailHttpError, mailRequest(), quoteLongIntegers(), setMailFetch(), setMailTimeout(), FetchLike (+9 more)
+
+### Community 49 - "server/routes.ts"
+Cohesion: 0.11
+Nodes (16): discardDraftRecord(), markDraftApproved(), removeMailbox(), ALLOWED_HOSTS, ZOHO_REGIONS, ZOHO_SCOPES, ZohoRegion, deleteProfile() (+8 more)
 
 ### Community 50 - "api-access.ts"
-Cohesion: 0.20
-Nodes (13): presetForProvider(), clearApiAccess(), getApiAccess(), grantApiAccess(), setApiAccess(), authText(), renderApiAccess(), form() (+5 more)
+Cohesion: 0.14
+Nodes (19): API_PLACEHOLDERS, API_PRESETS, ApiAccessConfig, ApiGrant, ApiPreset, presetForProvider(), ApiGrantView, clearApiAccess() (+11 more)
+
+### Community 51 - "ZohoProvider"
+Cohesion: 0.25
+Nodes (4): idList(), DraftInput, toSummary(), ZohoProvider
+
+### Community 52 - "secrets.ts"
+Cohesion: 0.33
+Nodes (13): createSecret(), decryptSecret(), encryptSecret(), isOpaqueCategory(), listOpaqueSecrets(), listSecrets(), normalizeUrl(), RawRow (+5 more)
 
 ## Knowledge Gaps
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `writeAudit()` connect `auth.ts` to `Contributing to VaultF`, `board/store.ts`, `proxy/routes.ts`, `clients.ts`, `hub/store.ts`, `server/routes.ts`, `mail/service.ts`, `proxy/service.ts`?**
-  _High betweenness centrality (0.089) - this node is a cross-community bridge._
+- **Why does `writeAudit()` connect `auth.ts` to `Contributing to VaultF`, `board/store.ts`, `proxy/routes.ts`, `clients.ts`, `hub/store.ts`, `mail/service.ts`, `server/routes.ts`, `getDb`, `proxy/service.ts`?**
+  _High betweenness centrality (0.108) - this node is a cross-community bridge._
 - **Should `app.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.09407665505226481 - nodes in this community are weakly interconnected._
-- **Why does `Contributing to VaultF` connect `Contributing to VaultF` to `Code of Conduct`?**
-  _High betweenness centrality (0.076) - this node is a cross-community bridge._
-- **Should `auth.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05563321218898518 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08826945412311266 - nodes in this community are weakly interconnected._
 - **Why does `Ground rules` connect `Contributing to VaultF` to `auth.ts`?**
-  _High betweenness centrality (0.076) - this node is a cross-community bridge._
+  _High betweenness centrality (0.092) - this node is a cross-community bridge._
+- **Should `auth.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.0561923399496785 - nodes in this community are weakly interconnected._
+- **Why does `Contributing to VaultF` connect `Contributing to VaultF` to `Code of Conduct`?**
+  _High betweenness centrality (0.092) - this node is a cross-community bridge._
 - **Should `devDependencies` be split into smaller, more focused modules?**
   _Cohesion score 0.125 - nodes in this community are weakly interconnected._
 - **Should `client.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07632850241545894 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08771929824561403 - nodes in this community are weakly interconnected._

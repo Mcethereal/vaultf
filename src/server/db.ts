@@ -194,6 +194,20 @@ function runMigrations(db: Database.Database): void {
       created_at INTEGER NOT NULL
     );
 
+    -- Shared project memory: state document versions, decisions, notes.
+    -- payload (title, body, tags) is ENCRYPTED.
+    CREATE TABLE IF NOT EXISTS memory_entries (
+      id         TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      kind       TEXT NOT NULL,       -- state | decision | note
+      version    INTEGER,             -- state only
+      author     TEXT NOT NULL,
+      payload    TEXT NOT NULL,       -- ENCRYPTED JSON
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_memory_project ON memory_entries(project_id, kind);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_memory_state_version ON memory_entries(project_id, version) WHERE kind = 'state';
+
     -- Shared MCP hub: the owner's other MCP servers, proxied for agents.
     -- config (command, args, URL, env/header bindings) is ENCRYPTED; bindings
     -- point at vault secrets by id. tools_cache is the upstream's last tool

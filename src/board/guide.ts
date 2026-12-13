@@ -13,3 +13,9 @@ export const BOARD_HOW_TO = [
   '6) Big jobs: vaultf_board_split posts several tasks with depends_on (claimable once those are done) and areas (the files each edits, locked by whoever claims it). Before editing files outside a task, lock them with vaultf_lock_acquire and release them after; renew long locks. In a git project, claim with worktree: true and work in your own worktree.',
   '7) To wait for work, loop on vaultf_board_wait. Never put secret values on the board: name the credential, the other agent reads it from VaultF.',
 ].join(' ');
+
+/** Project memory protocol, in the MCP server instructions. */
+export const MEMORY_HOW_TO = [
+  'Project memory: when you start on a project call vaultf_memory_start (current state, decisions, notes, open tasks);',
+  'record decisions and gotchas with vaultf_memory_add as they happen; when you stop call vaultf_memory_end with the updated state document (expected_version = the version you read).',
+].join(' ');
