@@ -62,11 +62,11 @@
     "@types/better-sqlite3": "^7.6.12",
     "@types/express": "^5.0.0",
     "@types/libsodium-wrappers-sumo": "^0.7.8",
-    "@types/node": "^22.10.1",
+    "@types/node": "^26.6.11",
     "@types/uuid": "^10.0.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
 }
