@@ -43,6 +43,8 @@ import {
 } from '../mail/mailboxes.js';
 import { listDraftRecords, getDraftRecord, markDraftApproved, discardDraftRecord } from '../mail/drafts.js';
 import { registerProxyRoutes } from '../proxy/routes.js';
+import { registerBoardRoutes } from '../board/routes.js';
+import { isBoardEnabled } from '../board/mcp-tools.js';
 import type { Request, Response } from 'express';
 import type { CreateSecretInput, UpdateSecretInput } from '../shared/types.js';
 
@@ -341,6 +343,10 @@ r.delete('/api/mail/drafts/:id', requireUiAuth, mailWrap(async (req, res) => {
 // ─── Vault-proxied API calls (owner UI) ──────────────────────────────────────
 
 registerProxyRoutes(r);
+
+// ─── Agent board (owner UI) ──────────────────────────────────────────────────
+
+if (isBoardEnabled()) registerBoardRoutes(r);
 
 // ─── MCP Agent REST endpoints ─────────────────────────────────────────────────
 

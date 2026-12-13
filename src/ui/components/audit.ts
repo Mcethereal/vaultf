@@ -10,6 +10,7 @@ const ACTION_COLORS: Record<AuditAction, string> = {
   mail_draft: 'var(--accent)', mail_send: 'var(--warn)', mail_update: 'var(--accent)',
   mail_denied: 'var(--danger)',
   api_request: 'var(--warn)', api_denied: 'var(--danger)', api_grant: 'var(--accent)',
+  board_post: 'var(--accent)', board_claim: 'var(--success)', board_update: 'var(--muted)',
 };
 
 export async function renderAudit(root: HTMLElement, profileId: string | null) {

@@ -15,9 +15,10 @@ type IconName =
   | 'env' | 'mcp' | 'note' | 'search' | 'trash'
   | 'warning' | 'info' | 'success' | 'external'
   | 'tag' | 'folder' | 'send' | 'archive' | 'inbox' | 'layers' | 'terminal'
-  | 'pencil' | 'move' | 'mail-open' | 'fingerprint';
+  | 'pencil' | 'move' | 'mail-open' | 'fingerprint' | 'board';
 
 const PATHS: Record<IconName, string> = {
+  board:        '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
   tag:          '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/>',
   folder:       '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke-linejoin="round"/>',
   send:         '<line x1="22" y1="2" x2="11" y2="13" stroke-linecap="round"/><polygon points="22 2 15 22 11 13 2 9 22 2" stroke-linejoin="round"/>',

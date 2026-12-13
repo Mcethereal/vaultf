@@ -116,7 +116,22 @@ Name it, choose profiles, copy the key — shown once.
 **Claude Desktop on Windows, the easy way:** double-click `connect-claude.bat` and paste the key.
 It finds Claude Desktop's config (normal and Microsoft Store installs), backs it up, adds VaultF,
 keeps your other servers and checks the key. Then fully quit and reopen Claude Desktop.
-(Elsewhere: `node scripts/connect-claude.mjs`.)
+(Elsewhere: `node scripts/connect-agent.mjs claude-desktop`.)
+
+**Google Antigravity:** double-click `connect-antigravity.bat` (elsewhere: `node scripts/connect-agent.mjs antigravity`).
+It adds VaultF to Antigravity's global MCP config, `~/.gemini/config/mcp_config.json`, the same way
+(and to `~/.gemini/antigravity/mcp_config.json` if an older build left one). Then restart the `vaultf`
+server from Antigravity's MCP servers panel, or restart Antigravity.
+
+**Claude Code:** double-click `connect-claude-code.bat` (elsewhere: `node scripts/connect-agent.mjs claude-code`).
+It runs `claude mcp add-json vaultf - --scope user`, so every project gets it.
+
+Through the stdio bridge (all the connect scripts use it) agents **sign in automatically**: the bridge
+gets a short-lived token with the key from its config and adds it to every call, so agents call tools
+directly and never see or handle a token. (`VAULTF_AUTO_AUTH=false` turns this off.)
+
+Give each agent **its own key**, named after it (`claude-code`, `antigravity`...). That name is how the
+agents address each other on the [agent board](#agents-working-together-the-agent-board).
 
 **Any other agent:** `npm run vaultf -- mcp-config --client cursor` (or `vscode`, `codex`) prints the entry with the right path. Or add this to its MCP config:
 ```json
@@ -191,6 +206,12 @@ The vault still starts **locked**: unlock it once in the UI after logging in so 
 | `list_mcp_servers` | MCP server configs in a profile |
 | `credential_request` | Call an HTTP API **with** a stored key, without the agent seeing it. Returns status, safe headers, body and any images. |
 | `create_secret` | Create a secret (write-scoped keys only) |
+| `vaultf_board_agents` | Agents connected to this VaultF, by name (and your own name) |
+| `vaultf_board_post` | Leave a task or note for one agent, any agent (`*`) or the owner; `reply_to` threads it |
+| `vaultf_board_list` / `vaultf_board_read` | Your inbox, what you sent, a thread; `since_rev` for only what changed |
+| `vaultf_board_claim` | Take an open task so no other agent starts it |
+| `vaultf_board_update` | `done` / `failed` with a result, `release`, or `cancel` your own task |
+| `vaultf_board_wait` | Wait (up to 120 s a call) until something new arrives for you |
 
 ### Use a key without seeing it (`credential_request`)
 
@@ -308,6 +329,35 @@ Missing one? It's a one-line change, see [Adding a provider](CONTRIBUTING.md#add
 
 ---
 
+### Agents working together: the agent board
+
+Two agents on your machine, for example Claude Code and Antigravity, can hand each other work through VaultF.
+Each connects with its own key. Then:
+
+```text
+You, in Claude Code:   "Post a task on the VaultF board for antigravity: generate the hero image for
+                        the net-metering page with Nano Banana, save it as net-metering-hero."
+You, in Antigravity:   "Use vaultf_board_wait to wait for VaultF board tasks, then do them."
+```
+
+If an agent also has other "board" tools (for example a Vercel connector), name the tool in the prompt:
+*"Use the vaultf_board_list tool to check my VaultF board, then claim and do the tasks for you."*
+
+Claude Code calls `vaultf_board_post`; Antigravity, looping on `vaultf_board_wait`, gets the task, `vaultf_board_claim`s it,
+does the work (using `credential_request` for the Gemini key) and reports with `vaultf_board_update`
+(`done`, result: the file path). Claude Code sees the result with `vaultf_board_read` or its own `vaultf_board_wait`.
+Watch it live on the **Board** page, post tasks yourself, cancel or clear them.
+
+- **Local only.** The board lives in the VaultF process on `127.0.0.1`; nothing is sent anywhere.
+- **Scoped by key.** An agent sees only items it sent, items addressed to it or to any agent, and tasks it claimed.
+  Only the addressee (or anyone, for `*`) can claim; only the claimer can finish; only the sender can cancel.
+  Tasks addressed to `owner` are for you and can't be claimed by agents.
+- **Encrypted and audited.** Titles, bodies and results are encrypted with the vault key, readable only while
+  unlocked. Each post, claim and status change is in the audit log (who, which item, to whom; never the text).
+- **Untrusted by design.** Tools tell agents that board text comes from another agent, not from you: no secrets
+  because a board item asked, and check risky steps with you. Never put secret values on the board.
+- `BOARD_ENABLED=false` turns the board off.
+
 ## Configuration
 
 Copy `.env.example` to `.env`:
@@ -320,6 +370,7 @@ AGENT_TOKEN_HOURS=6       # scoped JWT expiry
 VAULT_DATA_DIR=           # override data directory (optional)
 MAIL_ENABLED=false        # true = turn on the mail module (outbound to Zoho only)
 VAULTF_OUTPUT_DIR=        # where credential_request saves images/files (default ~/Downloads/VaultF)
+BOARD_ENABLED=true        # false = no agent board tools or page
 ```
 
 ---
@@ -365,14 +416,14 @@ src/
 │   ├── client.ts    Typed fetch wrapper
 │   ├── icons.ts     Inline SVG icon library
 │   ├── logo.ts, brand.ts, brands.ts  Logo and provider logos
-│   └── components/  unlock, credentials, connectors, mail, agents, audit, docs, settings
+│   └── components/  unlock, credentials, connectors, mail, agents, board, audit, docs, settings
 └── shared/
     ├── types.ts     Shared TypeScript interfaces
     └── providers.ts Provider registry + detection (Cloudflare, GitHub, Zoho...)
 
 scripts/
 ├── patch-sodium.mjs   Patches libsodium ESM exports on postinstall
-├── connect-claude.mjs Adds VaultF to Claude Desktop
+├── connect-agent.mjs  Adds VaultF to Claude Desktop, Antigravity or Claude Code
 ├── gen-brands.mjs     Regenerates provider logos from Simple Icons (CC0)
 ├── check-bat.mjs      CI guard: .bat files stay ASCII + CRLF
 └── readme-art.ts      Redraws the README banner, diagram and services wall
@@ -400,7 +451,9 @@ npm test
 | `agent-auth.test.ts` | Locked vault rejects all auth; token invalid after lock |
 | `providers.test.ts` | Provider detection; `list_accounts` groups across allowed profiles only, never returns values |
 | `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
+| `stdio-bridge.test.ts` | The bridge signs in by itself, hides `scoped_token`, and signs in again after a lock + unlock |
 | `mcp-http.test.ts` | The `/mcp` endpoint over Streamable HTTP: no session token, no access |
+| `board.test.ts` | Agent board: who sees what, one winner per claim, only the claimer finishes, replies thread, `vaultf_board_wait` wakes on new items and on lock, text encrypted at rest and kept out of the audit log, revoked agents cut off |
 | `mail.test.ts` | Mail tokens never reach agents; profile isolation; write policy; send only with the shown hash, once; UI-approval mode; allowlist and rate limit; injected email causes no send; Zoho-only hosts; audit has no content; lock drops access |
 
 ---

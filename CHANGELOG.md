@@ -5,6 +5,9 @@ All notable changes to VaultF. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Agent board**: local agents (Claude Code, Antigravity, Cursor...) hand each other tasks and notes through VaultF. MCP tools `vaultf_board_agents`, `vaultf_board_post`, `vaultf_board_list`, `vaultf_board_read`, `vaultf_board_claim`, `vaultf_board_update`, `vaultf_board_wait` (long poll). Visibility scoped by agent key, text encrypted with the vault key, every action audited. Live **Board** page in the UI. `BOARD_ENABLED=false` turns it off.
+- The stdio bridge signs in automatically with its agent key: agents call tools without a `scoped_token`.
+- `connect-antigravity.bat` and `connect-claude-code.bat` (via `scripts/connect-agent.mjs`) add VaultF to Google Antigravity and Claude Code; `vaultf mcp-config --client antigravity|claude-code`.
 - **`credential_request` MCP tool**: agents call an HTTP API with a stored key without ever seeing it. Per-credential host allowlist and auth placement (header template or query parameter) set in Credentials → Agent API access, with presets for common services. Owner approves each agent once per credential (Agents → API access requests). Redirects off the allowlist are refused, the key is scrubbed from every output, and every call is audited. Images in responses (Gemini `inlineData`, OpenAI `b64_json`, `image/*`) come back as MCP image content and are saved to `VAULTF_OUTPUT_DIR`.
 - **Providers**: 32 services recognised from the name, URL, tag or a Service picker, with their logos (Simple Icons, CC0).
 - **Credentials**: service chips with counts and a "By service" view, so several accounts per service sit together.

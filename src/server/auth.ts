@@ -309,6 +309,12 @@ export async function changePassphrase(
     for (const d of drafts) {
       updateDraft.run(encryptField(decryptField(d.payload, oldKey), newKey), d.id);
     }
+    // So are agent board items
+    const items = db.prepare(`SELECT id, payload FROM board_items`).all() as Array<{ id: string; payload: string }>;
+    const updateItem = db.prepare(`UPDATE board_items SET payload=? WHERE id=?`);
+    for (const it of items) {
+      updateItem.run(encryptField(decryptField(it.payload, oldKey), newKey), it.id);
+    }
     updateBlob.run(newBlob);
   })();
 

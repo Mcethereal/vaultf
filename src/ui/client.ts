@@ -16,6 +16,9 @@ import type {
 } from '../shared/types.js';
 import type { MailboxSummary, SendMode } from '../mail/types.js';
 import type { ApiAccessConfig, ApiGrant } from '../proxy/types.js';
+import type { BoardItem } from '../board/types.js';
+
+export type { BoardItem };
 
 export type { ApiAccessConfig, ApiGrant };
 
@@ -135,3 +138,22 @@ export const listApiGrants = (status?: 'pending' | 'approved' | 'denied') =>
   req<ApiGrantView[]>('GET', `/api-access/grants${status ? `?status=${status}` : ''}`);
 export const decideApiGrant = (id: string, status: 'approved' | 'denied') => req<ApiGrant>('POST', `/api-grants/${id}`, { status });
 export const deleteApiGrant = (id: string) => req<{ deleted: boolean }>('DELETE', `/api-grants/${id}`);
+
+// ─── Agent board ─────────────────────────────────────────────────────────────
+
+export interface BoardSnapshot { rev: number; items: BoardItem[]; agents: Array<{ name: string; last_used_at: number | null }> }
+
+/** With since_rev and wait, the server holds the request until something changes (long poll). */
+export const getBoard = (opts: { since_rev?: number; wait?: number } = {}) => {
+  const q = new URLSearchParams();
+  if (opts.since_rev !== undefined) q.set('since_rev', String(opts.since_rev));
+  if (opts.wait) q.set('wait', String(opts.wait));
+  const qs = q.toString();
+  return req<BoardSnapshot>('GET', `/board${qs ? `?${qs}` : ''}`);
+};
+export const getBoardItem = (id: string) => req<{ item: BoardItem; thread: BoardItem[] }>('GET', `/board/${encodeURIComponent(id)}`);
+export const postBoard = (input: { kind: 'task' | 'note'; to: string; title?: string; body: string; reply_to?: string }) =>
+  req<BoardItem>('POST', '/board', input);
+export const cancelBoardItem = (id: string) => req<BoardItem>('POST', `/board/${encodeURIComponent(id)}/cancel`);
+export const deleteBoardItem = (id: string) => req<{ deleted: number }>('DELETE', `/board/${encodeURIComponent(id)}`);
+export const clearBoardFinished = () => req<{ deleted: number }>('POST', '/board/clear-finished');

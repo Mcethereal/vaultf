@@ -156,7 +156,10 @@ export type AuditAction =
   | 'mail_denied'
   | 'api_request'
   | 'api_denied'
-  | 'api_grant';
+  | 'api_grant'
+  | 'board_post'
+  | 'board_claim'
+  | 'board_update';
 
 export interface AuditEntry {
   id: string;

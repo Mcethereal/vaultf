@@ -131,7 +131,7 @@ program
     });
     check(wired.length > 0, `Claude Desktop config has a "vaultf" server`,
       configs.length
-        ? `Claude Desktop found but VaultF is not in its config: run ${c.cyan('connect-claude.bat')} or ${c.cyan('node scripts/connect-claude.mjs')}.`
+        ? `Claude Desktop found but VaultF is not in its config: run ${c.cyan('connect-claude.bat')} or ${c.cyan('node scripts/connect-agent.mjs claude-desktop')}.`
         : `Claude Desktop not found (fine if you use another agent: ${c.cyan('vaultf mcp-config')}).`,
       true);
 
@@ -143,7 +143,7 @@ program
 program
   .command('mcp-config')
   .description('Print an MCP server entry for an agent (the key stays a placeholder)')
-  .option('-c, --client <name>', 'claude | cursor | vscode | codex', 'claude')
+  .option('-c, --client <name>', 'claude | claude-code | antigravity | cursor | vscode | codex', 'claude')
   .option('--http', 'Streamable HTTP endpoint instead of the stdio bridge')
   .action((opts: { client: string; http?: boolean }) => {
     const env: Record<string, string> = { VAULTF_AGENT_KEY: '<paste-your-agent-key>' };
@@ -161,10 +161,16 @@ program
         : `[mcp_servers.vaultf]\ncommand = "node"\nargs = [${JSON.stringify(BRIDGE)}]\n[mcp_servers.vaultf.env]\n${Object.entries(env).map(([k, v]) => `${k} = ${JSON.stringify(v)}`).join('\n')}`;
     } else if (client === 'vscode') {
       out = JSON.stringify({ servers: { vaultf: opts.http ? { type: 'http', ...http } : { type: 'stdio', ...stdio } } }, null, 2);
+    } else if (client === 'antigravity') {
+      // vaultf_board_wait can hold a call for 120 s
+      out = JSON.stringify({ mcpServers: { vaultf: opts.http ? { serverUrl: http.url, timeoutSeconds: 180 } : { ...stdio, timeoutSeconds: 180 } } }, null, 2);
+    } else if (client === 'claude-code') {
+      const json = JSON.stringify(opts.http ? { type: 'http', ...http } : { type: 'stdio', ...stdio });
+      out = `claude mcp add-json vaultf --scope user '${json}'`;
     } else if (client === 'claude' || client === 'cursor') {
       out = JSON.stringify({ mcpServers: { vaultf: entry } }, null, 2);
     } else {
-      console.error(`Unknown client "${opts.client}". Use claude, cursor, vscode or codex.`);
+      console.error(`Unknown client "${opts.client}". Use claude, claude-code, antigravity, cursor, vscode or codex.`);
       process.exitCode = 2;
       return;
     }
@@ -173,6 +179,8 @@ program
       cursor: '~/.cursor/mcp.json or .cursor/mcp.json',
       vscode: '.vscode/mcp.json',
       codex: '~/.codex/config.toml',
+      antigravity: '~/.gemini/config/mcp_config.json (Windows: connect-antigravity.bat does this for you)',
+      'claude-code': 'Run in a terminal (Windows: connect-claude-code.bat does this for you)',
     };
     console.error(c.dim(`# ${where[client]}. Create the key in the UI: Agents, New agent key.`));
     if (opts.http) console.error(c.dim('# Over HTTP the agent passes agent_key and session_token to authenticate itself.'));

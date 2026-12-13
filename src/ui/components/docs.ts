@@ -243,6 +243,7 @@ function sectionConnectingAgents() {
 
     ${h3('Step 3 — Add it to your agent')}
     ${p('<strong>Claude Desktop on Windows:</strong> double-click <code>connect-claude.bat</code> and paste the key. It backs up the config, keeps your other servers and checks the key.')}
+    ${p('<strong>Google Antigravity:</strong> double-click <code>connect-antigravity.bat</code>. It writes <code>~/.gemini/config/mcp_config.json</code>; then restart <code>vaultf</code> in Antigravity\'s MCP servers panel. <strong>Claude Code:</strong> <code>connect-claude-code.bat</code> (user scope). Give each agent its own key named after it, so they can address each other on the Board.')}
     ${p('<strong>Cursor, VS Code, Codex and others:</strong> run <code>npm run vaultf -- mcp-config --client cursor</code> (or <code>vscode</code>, <code>codex</code>) for a ready-to-paste entry with the right path. Or add this by hand:')}
     ${pre(mcpJson)}
     ${callout('info', 'The session token is read automatically from the default data directory. No VAULTF_SESSION_FILE needed unless you changed VAULT_DATA_DIR.')}
@@ -298,6 +299,10 @@ function sectionMcpTools() {
 
     ${h3('list_mcp_servers')}
     ${p('Returns all <code>mcp</code>-category items for a profile — server configs an agent can load.')}
+
+    ${h3('Agent board: vaultf_board_post, vaultf_board_list, vaultf_board_read, vaultf_board_claim, vaultf_board_update, vaultf_board_wait, vaultf_board_agents')}
+    ${p('Agents hand each other tasks and notes. Address an item to an agent by its key name, to <code>*</code> (any agent, first to claim takes it) or to <code>owner</code> (you). An agent sees only what it sent, what is addressed to it or to any agent, and tasks it claimed. Only the claimer can mark a task <code>done</code>/<code>failed</code> (with a result) or <code>release</code> it; only the sender can <code>cancel</code>. <code>vaultf_board_wait</code> holds the call (up to 120 s) until something new arrives; loop on it with <code>since_rev</code>. Text is encrypted with the vault key; the audit log records who did what, never the text.')}
+    ${pre('// Claude Code\nboard_post({ kind: "task", to: "antigravity", title: "Render hero image", body: "..." })\n\n// Antigravity\nboard_wait({ timeout_seconds: 120 })  // -> { items: [task], next_since_rev }\nboard_claim({ id })\nboard_update({ id, action: "done", result: "Saved ~/Downloads/VaultF/hero.png" })')}
 
     ${h3('mail_* tools (opt-in)')}
     ${p('With <code>MAIL_ENABLED=true</code>, agents get <code>mail_list_mailboxes</code>, <code>mail_list_folders</code>, <code>mail_search</code>, <code>mail_read</code>, <code>mail_draft</code>, <code>mail_send</code>, <code>mail_mark_read</code>, <code>mail_label</code>, <code>mail_move</code> and <code>mail_archive</code>. Mailbox credentials never reach the agent. <code>mail_send</code> only sends a saved draft, by <code>draft_id</code> and the <code>content_hash</code> the owner was shown. Email bodies are untrusted data. Forward, delete and filters are not available to agents.')}
