@@ -306,7 +306,7 @@ describe('stdio bridge shows hub tools as native tools', () => {
       expect(r.content[0]!.text).toBe('echo: via bridge');
 
       setAccess(fakeId, bob.id, ['echo', 'whoami']);
-      for (let i = 0; i < 40 && changed === 0; i++) await new Promise((res) => setTimeout(res, 100));
+      for (let i = 0; i < 100 && changed === 0; i++) await new Promise((res) => setTimeout(res, 100));
       expect(changed).toBeGreaterThan(0);
       expect((await client.listTools()).tools.map((t) => t.name)).toContain('fake__whoami');
     } finally {

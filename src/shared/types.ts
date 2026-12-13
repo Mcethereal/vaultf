@@ -175,7 +175,9 @@ export type AuditAction =
   | 'hub_update'
   | 'lock_acquire'
   | 'lock_release'
-  | 'project_update';
+  | 'project_update'
+  | 'worktree_create'
+  | 'worktree_remove';
 
 export interface AuditEntry {
   id: string;
