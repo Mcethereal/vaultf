@@ -29,6 +29,23 @@ export function loopbackOnly(req: Request, res: Response, next: NextFunction): v
   next();
 }
 
+// ─── Host header check (DNS rebinding) ────────────────────────────────────────
+// A web page on evil.example can point its DNS at 127.0.0.1 and then talk to
+// this server from the browser as a "same-origin" request. Such requests carry
+// the attacker's hostname in Host, so only loopback names are accepted.
+
+const ALLOWED_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+export function loopbackHostOnly(req: Request, res: Response, next: NextFunction): void {
+  const host = (req.headers.host ?? '').toLowerCase();
+  const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0];
+  if (!hostname || !ALLOWED_HOSTNAMES.has(hostname)) {
+    res.status(421).json({ ok: false, error: 'Unexpected Host header' });
+    return;
+  }
+  next();
+}
+
 // ─── CSP / security headers ───────────────────────────────────────────────────
 
 export function securityHeaders(_req: Request, res: Response, next: NextFunction): void {

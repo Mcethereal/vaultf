@@ -5,8 +5,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { SignJWT, jwtVerify } from 'jose';
-import { randomBytes } from 'node:crypto';
-import { pbkdf2Sync } from 'node:crypto';
+import { randomBytes, pbkdf2Sync, timingSafeEqual, createHash } from 'node:crypto';
 import { getDb, closeDb } from './db.js';
 import { getSaltPath, getDataDir, getAuditLogPath, getSessionsDir } from './paths.js';
 import {
@@ -21,6 +20,8 @@ import {
   createSession,
   lockVault,
   getSessionToken,
+  getUiToken,
+  getSessionId,
   isLocked,
   touchSession,
 } from './session.js';
@@ -40,6 +41,13 @@ function getAutoLockMinutes(): number {
 
 function getAgentTokenHours(): number {
   return parseInt(process.env['AGENT_TOKEN_HOURS'] ?? '6', 10);
+}
+
+/** Constant-time string comparison (hashes first so lengths always match). */
+export function safeEqual(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
 }
 
 // ─── Vault init ──────────────────────────────────────────────────────────────
@@ -135,7 +143,7 @@ export async function agentAuth(
 
   // Verify session token matches current session
   const currentToken = getSessionToken();
-  if (sessionToken !== currentToken) {
+  if (!safeEqual(sessionToken, currentToken)) {
     throw new Error('Invalid session token');
   }
 
@@ -161,7 +169,7 @@ export async function agentAuth(
     const [keySalt, storedHash] = agent.key_hash.split(':');
     if (!keySalt || !storedHash) continue;
     const candidateHash = pbkdf2Sync(rawAgentKey, keySalt, 100_000, 32, 'sha256').toString('hex');
-    if (candidateHash === storedHash) {
+    if (safeEqual(candidateHash, storedHash)) {
       matched = agent;
       break;
     }
@@ -181,6 +189,7 @@ export async function agentAuth(
     agent_name: matched.name,
     profiles,
     can_write: matched.can_write === 1,
+    sid: getSessionId(),
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
@@ -215,24 +224,46 @@ export interface AgentClaims {
 
 export async function verifyAgentToken(token: string): Promise<AgentClaims> {
   if (isLocked()) throw new Error('Vault is locked');
+  let payload: Record<string, unknown>;
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET);
-    touchSession(getAutoLockMinutes());
-    return payload as unknown as AgentClaims;
+    ({ payload } = await jwtVerify(token, JWT_SECRET));
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     throw new Error(`Invalid or expired agent token: ${msg}`);
   }
+  // Tokens die with the unlock that issued them: a lock followed by a new
+  // unlock must not revive tokens handed out before.
+  if (payload['sid'] !== getSessionId()) {
+    throw new Error('Invalid or expired agent token: issued for an earlier session');
+  }
+  // Revoking an agent key must cut off tokens it already holds.
+  const row = getDb()
+    .prepare(`SELECT revoked_at FROM agent_keys WHERE id = ?`)
+    .get(String(payload['agent_id'])) as { revoked_at: number | null } | undefined;
+  if (!row || row.revoked_at !== null) {
+    throw new Error('Invalid or expired agent token: agent key revoked');
+  }
+  touchSession(getAutoLockMinutes());
+  return {
+    agent_id: String(payload['agent_id']),
+    agent_name: String(payload['agent_name']),
+    profiles: payload['profiles'] as string[],
+    can_write: payload['can_write'] === true,
+  };
 }
 
 // ─── UI session token check ───────────────────────────────────────────────────
 
-/** Verifies the session token for UI requests (passed as Bearer or cookie). */
+/**
+ * Verifies the owner UI token (Bearer header). The agent handshake token in
+ * sessions/current.token is deliberately NOT accepted here.
+ */
 export function verifyUiToken(token: string): boolean {
   if (isLocked()) return false;
-  return token === getSessionToken();
+  return safeEqual(token, getUiToken());
 }
 
+/** Returns the new UI token: the old one stops working. */
 export async function changePassphrase(
   oldPassphrase: string,
   newPassphrase: string,
@@ -283,13 +314,14 @@ export async function changePassphrase(
 
   // 4. Zero old key, create new session with new key
   oldKey.fill(0);
-  const token = createSession(newKey, getAutoLockMinutes());
+  const uiToken = createSession(newKey, getAutoLockMinutes());
 
   await writeAudit({
     profile_id: null, item_id: null, item_label: 'passphrase changed',
     action: 'unlock', caller: 'ui', ip: callerIp,
   });
-  return token;
+
+  return uiToken;
 }
 
 export async function createAgentKey(
