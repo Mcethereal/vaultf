@@ -39,7 +39,7 @@ function ago(ts: number): string {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  open: 'Open', claimed: 'In progress', done: 'Done', failed: 'Failed', cancelled: 'Cancelled', posted: 'Note',
+  open: 'Open', claimed: 'In progress', review: 'In review', done: 'Done', failed: 'Failed', cancelled: 'Cancelled', posted: 'Note',
 };
 
 function card(i: BoardItem): string {

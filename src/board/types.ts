@@ -5,7 +5,8 @@
 
 /** task: work to do. note: information or a reply. artifact: a named piece of output (text, a file path, a snippet) shared with a task or the team. */
 export type BoardKind = 'task' | 'note' | 'artifact';
-export type TaskStatus = 'open' | 'claimed' | 'done' | 'failed' | 'cancelled';
+/** review: the worker is done and the project's lead has to approve it (see src/work/lead.ts). */
+export type TaskStatus = 'open' | 'claimed' | 'review' | 'done' | 'failed' | 'cancelled';
 export type BoardStatus = TaskStatus | 'posted';
 
 /** Address that means "whichever agent picks it up first". */

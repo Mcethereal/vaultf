@@ -5,7 +5,9 @@ import type { Router, Request, Response } from 'express';
 import { requireUiAuth } from '../server/middleware.js';
 import { writeAudit } from '../server/audit.js';
 import { redactText } from '../shared/redact.js';
-import { WorkError, createProject, deleteProject, listProjects } from './projects.js';
+import { WorkError, createProject, deleteProject, listProjects, setProjectLead } from './projects.js';
+import { leadOverview } from './lead.js';
+import { reviewItem, assignItem, BoardError } from '../board/store.js';
 import { breakLock, listLocks } from './locks.js';
 import { listWorktreeRecords, removeWorktree, worktreeState } from './worktrees.js';
 import { addEntry, currentState, deleteEntry, listEntries, stateHistory, updateState } from './memory.js';
@@ -14,7 +16,7 @@ function ok<T>(res: Response, data: T, status = 200) { res.status(status).json({
 function wrap(fn: (req: Request, res: Response) => Promise<void>) {
   return (req: Request, res: Response) => {
     fn(req, res).catch((e: unknown) => {
-      res.status(400).json({ ok: false, error: e instanceof WorkError ? e.message : redactText(e instanceof Error ? e.message : 'Request failed') });
+      res.status(400).json({ ok: false, error: e instanceof WorkError || e instanceof BoardError ? e.message : redactText(e instanceof Error ? e.message : 'Request failed') });
     });
   };
 }
@@ -27,6 +29,32 @@ export function registerWorkRoutes(r: Router): void {
     const p = createProject({ name: String(b.name ?? ''), ...(b.repo_path !== undefined ? { repo_path: b.repo_path } : {}) }, 'owner');
     await writeAudit({ profile_id: null, item_id: p.id, item_label: `project: ${p.id}`, action: 'project_update', caller: 'ui', ip: req.callerIp });
     ok(res, p, 201);
+  }));
+
+  r.put('/api/projects/:id/lead', requireUiAuth, wrap(async (req, res) => {
+    const id = String(req.params['id']);
+    const agentId = (req.body as { agent_id?: string | null }).agent_id ?? null;
+    const p = setProjectLead(id, agentId || null);
+    await writeAudit({ profile_id: null, item_id: p.id, item_label: `project: lead of ${p.id} ${agentId ? 'set' : 'removed'}`, action: 'project_update', caller: 'ui', ip: req.callerIp });
+    ok(res, p);
+  }));
+
+  r.get('/api/projects/:id/overview', requireUiAuth, wrap(async (req, res) => {
+    ok(res, leadOverview(String(req.params['id'])));
+  }));
+
+  r.post('/api/board/:id/review', requireUiAuth, wrap(async (req, res) => {
+    const b = req.body as { verdict?: string; notes?: string };
+    if (b.verdict !== 'approve' && b.verdict !== 'changes') throw new WorkError('verdict must be approve or changes');
+    const item = reviewItem({ kind: 'owner' }, String(req.params['id']), b.verdict, String(b.notes ?? ''));
+    await writeAudit({ profile_id: null, item_id: item.id, item_label: `board: review ${b.verdict}`, action: 'board_update', caller: 'ui', ip: req.callerIp });
+    ok(res, item);
+  }));
+
+  r.post('/api/board/:id/assign', requireUiAuth, wrap(async (req, res) => {
+    const item = assignItem({ kind: 'owner' }, String(req.params['id']), String((req.body as { to?: string }).to ?? ''));
+    await writeAudit({ profile_id: null, item_id: item.id, item_label: `board: assigned -> ${item.to}`, action: 'board_update', caller: 'ui', ip: req.callerIp });
+    ok(res, item);
   }));
 
   r.delete('/api/projects/:id', requireUiAuth, wrap(async (req, res) => {

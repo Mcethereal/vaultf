@@ -206,7 +206,7 @@ export function registerBoardTools(server: McpServer): void {
       scoped_token: z.string(),
       box: box.default('inbox'),
       kind: kinds.optional(),
-      status: z.enum(['active', 'open', 'claimed', 'done', 'failed', 'cancelled', 'posted']).optional(),
+      status: z.enum(['active', 'open', 'claimed', 'review', 'done', 'failed', 'cancelled', 'posted']).optional(),
       since_rev: z.number().int().min(0).optional(),
       project: z.string().optional().describe('Only this project.'),
       limit: z.number().int().min(1).max(200).optional(),
@@ -264,6 +264,7 @@ export function registerBoardTools(server: McpServer): void {
       'Change a task\'s status. As the agent holding the claim: "done" or "failed" with a result (what you did, where the output is), or "release" to hand it back.',
       '"handoff" passes the task to another agent or skill (set "to") with your notes in result: what is done, what is left, where things are. It reopens the task for them.',
       'As the agent that posted it: "cancel".',
+      'In a project with a lead, "done" puts the task in "review": the lead approves it (then it is done) or sends it back with notes.',
     ].join(' '),
     {
       scoped_token: z.string(),
