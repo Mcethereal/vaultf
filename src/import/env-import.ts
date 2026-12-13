@@ -259,15 +259,22 @@ export function commitImport(id: string, choices: CommitFile[]): CommitFileResul
       const res: CommitFileResult = { name: file.name, profile_id: profileId, profile_display: display, created: 0, overwritten: 0, kept_both: 0, skipped: 0, imported: 0 };
       const note = `Imported from ${file.name}`;
 
+      // Read once per file; rows written below are added to it, so a key that
+      // repeats across files into the same profile is still seen.
+      const existing = existingInProfile(profileId);
+      const remember = (id: string, key: string) => {
+        const list = existing.get(key) ?? [];
+        list.push({ id, label: key });
+        existing.set(key, list);
+      };
       for (const e of file.entries) {
         if (exclude.has(e.key)) { res.skipped++; continue; }
-        const existing = existingInProfile(profileId); // fresh: earlier rows/files may have written
         const { status, conflictId } = statusOf(existing.get(e.key), e.value);
         if (status === 'duplicate') { res.skipped++; continue; }
 
         const meta = withTag({ var_name: e.key, notes: note }, tag);
         if (status === 'new') {
-          createSecret({ profile_id: profileId, category: 'env', label: e.key, value: e.value.toString('utf8'), metadata: meta });
+          remember(createSecret({ profile_id: profileId, category: 'env', label: e.key, value: e.value.toString('utf8'), metadata: meta }).id, e.key);
           res.created++;
           continue;
         }
@@ -277,7 +284,7 @@ export function commitImport(id: string, choices: CommitFile[]): CommitFileResul
           updateSecret(conflictId!, { value: e.value.toString('utf8'), metadata: withTag(old.metadata, tag) });
           res.overwritten++;
         } else if (action === 'keep_both') {
-          createSecret({ profile_id: profileId, category: 'env', label: e.key, value: e.value.toString('utf8'), metadata: meta });
+          remember(createSecret({ profile_id: profileId, category: 'env', label: e.key, value: e.value.toString('utf8'), metadata: meta }).id, e.key);
           res.kept_both++;
         } else {
           res.skipped++;
