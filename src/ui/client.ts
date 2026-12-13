@@ -177,6 +177,7 @@ export type LiveEvent =
   | { type: 'board'; rev: number }
   | { type: 'agents' }
   | { type: 'hub'; rev: string }
+  | { type: 'work' }
   | { type: 'approval'; kind: PendingApproval['kind']; id: string; agent: string; title: string; detail: string }
   | { type: 'approvals'; count: number }
   | { type: 'lock' };

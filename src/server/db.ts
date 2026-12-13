@@ -147,6 +147,40 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_board_rev    ON board_items(rev);
     CREATE INDEX IF NOT EXISTS idx_board_thread ON board_items(thread_id);
 
+    -- Projects agents work on together (usually one git repository).
+    CREATE TABLE IF NOT EXISTS projects (
+      id         TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      repo_path  TEXT,
+      created_by TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    -- Task dependencies: task_id may start once depends_on is done.
+    CREATE TABLE IF NOT EXISTS board_deps (
+      task_id    TEXT NOT NULL REFERENCES board_items(id) ON DELETE CASCADE,
+      depends_on TEXT NOT NULL REFERENCES board_items(id) ON DELETE CASCADE,
+      PRIMARY KEY (task_id, depends_on)
+    );
+    CREATE INDEX IF NOT EXISTS idx_board_deps_on ON board_deps(depends_on);
+
+    -- File/area locks (leases). Paths are not secret: they are plain text so
+    -- overlaps can be checked while locked too.
+    CREATE TABLE IF NOT EXISTS locks (
+      id          TEXT PRIMARY KEY,
+      project_id  TEXT NOT NULL,
+      path        TEXT NOT NULL,
+      norm        TEXT NOT NULL,
+      holder_id   TEXT NOT NULL,
+      holder_name TEXT NOT NULL,
+      task_id     TEXT,
+      reason      TEXT NOT NULL DEFAULT '',
+      acquired_at INTEGER NOT NULL,
+      expires_at  INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_locks_project ON locks(project_id);
+
     -- Shared MCP hub: the owner's other MCP servers, proxied for agents.
     -- config (command, args, URL, env/header bindings) is ENCRYPTED; bindings
     -- point at vault secrets by id. tools_cache is the upstream's last tool
@@ -176,6 +210,9 @@ function runMigrations(db: Database.Database): void {
   addColumn(db, 'agent_keys', 'about', 'TEXT');        // one line the agent or owner writes about it
   addColumn(db, 'agent_keys', 'client', 'TEXT');       // claude-desktop | claude-code | antigravity | other
   addColumn(db, 'agent_keys', 'rotated_at', 'INTEGER'); // tokens issued before this are refused
+  addColumn(db, 'board_items', 'project_id', 'TEXT');   // project a task belongs to (NULL = default)
+  addColumn(db, 'board_items', 'parent_id', 'TEXT');    // task this one was split from
+  addColumn(db, 'board_items', 'areas', 'TEXT');        // JSON list of paths/areas the task locks when claimed
 }
 
 function addColumn(db: Database.Database, table: string, column: string, type: string): void {

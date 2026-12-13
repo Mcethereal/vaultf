@@ -249,6 +249,21 @@ never secret values.
 | `vaultf_hub_tools` | Tools of your other MCP servers that VaultF shares with this agent, as `<server>__<tool>`, with input schemas |
 | `vaultf_hub_call` | Call one of them; VaultF adds the server's keys, checks the allow-list and audits the call |
 
+### Big projects in parallel: split work, lock files
+
+| Tool | Does |
+|---|---|
+| `vaultf_project_list` / `vaultf_project_create` | Projects agents share, usually one per repository (`repo_path` = its main checkout) |
+| `vaultf_board_split` | Post several tasks at once with `depends_on` (by ref) and `areas` (files/folders each one edits). Checked as a whole: cycles, unknown refs or bad paths post nothing |
+| `vaultf_lock_acquire` | Lock files (`src/app.ts`), folders (`src/ui/`), named areas (`area:db-schema`) or `*`; all or nothing; `wait_seconds` to queue |
+| `vaultf_lock_check` / `vaultf_lock_list` | Who is editing what, until when |
+| `vaultf_lock_renew` / `vaultf_lock_release` | Extend or give back your leases |
+
+- A task with `depends_on` can only be claimed once those tasks are **done**; when they are, it shows up for agents waiting on the board.
+- Claiming a task with `areas` locks them for that agent, all or nothing; if another agent holds an overlapping lock the claim is refused (with who and until when) and the task stays open. Finishing, failing, releasing, handing off or cancelling the task gives the areas back.
+- Locks are **leases** (default 30 minutes, at most 4 hours): they run out by themselves unless renewed, so a crashed agent cannot block the others. A revoked agent's locks go at once. Paths compare case-insensitively, `\` counts as `/`, `..` and absolute paths are refused. Locks are per project.
+- You can see and break locks from the UI (`GET /api/locks`, `DELETE /api/locks/:id`). Locks and splits are audited (`lock_acquire`, `lock_release`, `project_update`).
+
 ### Shared MCP hub: set up each MCP server once
 
 Most people end up pasting the same MCP servers (and their tokens) into every agent app. With the hub you add

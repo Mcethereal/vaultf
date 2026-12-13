@@ -58,11 +58,24 @@ function card(i: BoardItem): string {
     </div>
     ${i.title ? `<div class="board-card-title">${escHtml(i.title)}</div>` : ''}
     ${i.body ? `<div class="board-card-body">${escHtml(i.body.slice(0, 160))}${i.body.length > 160 ? '…' : ''}</div>` : ''}
+    ${workTags(i)}
     <div class="board-card-foot">
       <span>${escHtml(who(i.from))} → ${escHtml(who(i.claimed_by ?? i.to))}</span>
       <span>${ago(i.updated_at)}</span>
     </div>
   </button>`;
+}
+
+/** Project, dependencies and areas of a task, as small tags. */
+function workTags(i: BoardItem): string {
+  if (i.kind !== 'task') return '';
+  const tags: string[] = [];
+  if (i.project && i.project !== 'default') tags.push(`<span class="work-tag">${icon('folder', 10)} ${escHtml(i.project)}</span>`);
+  if (i.blocked_by?.length && i.status === 'open') tags.push(`<span class="work-tag blocked" title="Waits for ${escHtml(i.blocked_by.join(', '))}">Blocked by ${i.blocked_by.length}</span>`);
+  else if (i.depends_on?.length) tags.push(`<span class="work-tag">${i.depends_on.length} dependenc${i.depends_on.length === 1 ? 'y' : 'ies'} done</span>`);
+  for (const a of (i.areas ?? []).slice(0, 3)) tags.push(`<span class="work-tag mono" title="Locked by whoever claims it">${icon('lock', 10)} ${escHtml(a)}</span>`);
+  if ((i.areas?.length ?? 0) > 3) tags.push(`<span class="work-tag">+${i.areas.length - 3}</span>`);
+  return tags.length ? `<div class="work-tags">${tags.join('')}</div>` : '';
 }
 
 export async function renderBoard(root: HTMLElement) {
