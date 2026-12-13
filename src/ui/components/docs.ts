@@ -306,6 +306,8 @@ function sectionMcpTools() {
     ${pre('vaultf_board_split({ project: "website", tasks: [\n  { ref: "api", title: "Users endpoint", areas: ["src/api/"] },\n  { ref: "ui", title: "Users page", areas: ["src/ui/users/"] },\n  { ref: "docs", title: "Document it", depends_on: ["api", "ui"] } ] })')}
     ${h3('Lead: vaultf_lead_overview, vaultf_lead_assign, vaultf_lead_review')}
     ${p('Pick a lead agent for a project on the Dashboard. It sees every task in the project, splits work, assigns by skill and load (<code>to: "auto"</code>) and reviews finished tasks: in a led project <code>done</code> means <i>in review</i> until the lead approves.')}
+    ${h3('Dashboard')}
+    ${p('The <b>Dashboard</b> page shows one project: who is on what, what waits for review, what is blocked, open tasks with a suggested agent, file locks, the current state and recent activity. Approve, assign, break locks and edit the state from there.')}
     ${h3('Project memory: vaultf_memory_start, vaultf_memory_add, vaultf_memory_end, vaultf_memory_search')}
     ${p('A versioned current-state document plus decisions and notes per project. Agents read it with <code>vaultf_memory_start</code> and leave the updated state with <code>vaultf_memory_end</code> (passing the version they read, so two agents cannot overwrite each other). Encrypted with the vault key.')}
     ${h3('MCP hub: vaultf_hub_tools, vaultf_hub_call')}

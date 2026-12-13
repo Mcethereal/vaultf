@@ -249,3 +249,36 @@ export const deleteHubServer = (id: string) => req<{ deleted: boolean }>('DELETE
 export const restartHubServer = (id: string) => req<HubServerView>('POST', `/hub/${encodeURIComponent(id)}/restart`);
 export const stopHubServer = (id: string) => req<HubServerView>('POST', `/hub/${encodeURIComponent(id)}/stop`);
 export const setHubAccess = (id: string, agent_id: string, tools: string[]) => req<HubServerView>('PUT', `/hub/${encodeURIComponent(id)}/access`, { agent_id, tools });
+
+// ─── Projects, locks, worktrees, memory, dashboard ───────────────────────────
+export interface ProjectInfo { id: string; name: string; repo_path: string | null; lead_agent_id: string | null }
+export interface DashTask { id: string; title: string; to: string; by?: string; blocked_by?: string[]; areas?: string[]; parent_id?: string; result?: string | null }
+export interface DashWorktree { id: string; project: string; agent: string; task_id: string | null; branch: string; path: string; base: string; exists: boolean; changed_files: number; ahead: number; behind: number; head: string | null; created_at: number }
+export interface DashMemory { id: string; kind: string; title: string; body: string; tags: string[]; author: string; version: number | null; created_at: number }
+export interface Dashboard {
+  projects: ProjectInfo[];
+  agents_all: Array<{ id: string; name: string }>;
+  overview: {
+    project: { id: string; name: string; repo_path: string | null; lead: string | null };
+    agents: Array<{ name: string; skills: string[]; about: string; online: boolean; in_progress: number }>;
+    tasks: { to_review: DashTask[]; open: DashTask[]; blocked: DashTask[]; in_progress: DashTask[]; failed: DashTask[]; done: number };
+    suggestions: Array<{ task_id: string; title: string; suggest: string; why: string }>;
+    locks: Array<{ id: string; path: string; holder: string; task_id: string | null; until: string }>;
+  };
+  blockers: Record<string, { title: string; status: string }>;
+  worktrees: DashWorktree[];
+  memory: { state: DashMemory | null; entries: DashMemory[] };
+  activity: Array<{ ts: number; action: string; caller: string; label: string | null }>;
+}
+export interface LockInfo { id: string; project: string; path: string; holder: string; task_id: string | null; reason: string; expires_at: number }
+export const getDashboard = (project: string) => req<Dashboard>('GET', `/dashboard?project=${encodeURIComponent(project)}`);
+export const createProject = (name: string, repo_path: string | null) => req<ProjectInfo>('POST', '/projects', { name, repo_path });
+export const setProjectLead = (id: string, agent_id: string | null) => req<ProjectInfo>('PUT', `/projects/${encodeURIComponent(id)}/lead`, { agent_id });
+export const listLocks = (project: string) => req<LockInfo[]>('GET', `/locks?project=${encodeURIComponent(project)}`);
+export const breakLock = (id: string) => req<LockInfo>('DELETE', `/locks/${encodeURIComponent(id)}`);
+export const reviewTask = (id: string, verdict: 'approve' | 'changes', notes: string) => req<BoardItem>('POST', `/board/${encodeURIComponent(id)}/review`, { verdict, notes });
+export const assignTask = (id: string, to: string) => req<BoardItem>('POST', `/board/${encodeURIComponent(id)}/assign`, { to });
+export const saveState = (project: string, body: string, expected_version: number, summary: string) =>
+  req<DashMemory>('PUT', '/memory/state', { project, body, expected_version, summary });
+export const addMemory = (project: string, kind: 'decision' | 'note', title: string, body: string) => req<DashMemory>('POST', '/memory', { project, kind, title, body });
+export const deleteMemory = (id: string) => req<{ deleted: boolean }>('DELETE', `/memory/${encodeURIComponent(id)}`);

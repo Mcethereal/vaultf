@@ -12,7 +12,9 @@ process.env['AUTO_LOCK_MINUTES'] = '60';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { initVault, createAgentKey, agentAuth, updateAgentProfile } from '../src/server/auth.js';
+import { initVault, createAgentKey, agentAuth, updateAgentProfile, unlockVault } from '../src/server/auth.js';
+import express from 'express';
+import routes from '../src/server/routes.js';
 import { createProfile } from '../src/server/profiles.js';
 import { lockVault, getSessionToken } from '../src/server/session.js';
 import { closeDb } from '../src/server/db.js';
@@ -126,5 +128,30 @@ describe('lead role', () => {
     await back.call('vaultf_board_claim', { id: t.data['id'] });
     expect((await back.call('vaultf_board_update', { id: t.data['id'], action: 'done' })).data['status']).toBe('done');
     expect((await lead.call('vaultf_board_read', { id: t.data['id'] })).isError).toBe(true);
+  });
+
+  it('the dashboard route shows the project to the owner only', async () => {
+    const ui = await unlockVault('lead-test-pass', '127.0.0.1');
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { (req as unknown as { callerIp: string }).callerIp = '127.0.0.1'; next(); });
+    app.use(routes);
+    const srv = await new Promise<import('node:http').Server>((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+    const addr = srv.address();
+    const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/dashboard`;
+    try {
+      expect((await fetch(`${base}?project=app`, { headers: { authorization: `Bearer ${getSessionToken()}` } })).status).toBe(401);
+      const r = await fetch(`${base}?project=app`, { headers: { authorization: `Bearer ${ui}` } });
+      expect(r.status).toBe(200);
+      const d = (await r.json() as { data: Record<string, any> }).data;
+      expect(d['projects'].map((p: { id: string }) => p.id)).toContain('app');
+      expect(d['overview']['project']['lead']).toBe('planner');
+      expect(d['agents_all'].map((a: { name: string }) => a.name).sort()).toEqual(['back', 'front', 'planner']);
+      expect(d['memory']).toHaveProperty('entries');
+      expect(d['activity'].some((e: { action: string }) => e.action.startsWith('board_'))).toBe(true);
+      expect((await fetch(`${base}?project=nope`, { headers: { authorization: `Bearer ${ui}` } })).status).toBeGreaterThanOrEqual(400);
+    } finally {
+      srv.close();
+    }
   });
 });

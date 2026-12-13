@@ -283,6 +283,16 @@ project, and:
 In a project with a lead, an agent's `done` puts the task **in review**; tasks that depend on it stay blocked until the
 lead approves. The lead's own tasks skip review. The owner can review and assign from the UI as well.
 
+### Project dashboard
+
+The **Dashboard** page shows one project at a glance: who is on what (each agent's task, locks and worktrees),
+what waits for review (approve or ask for changes), what is blocked and on what, open tasks with a suggested agent
+and an Assign button, file locks (break one if an agent died holding it), the current state document (edit it),
+recent decisions and notes, and the latest work activity. It refreshes live. Pick the project and its lead at the
+top, or make a new project. `GET /api/dashboard?project=<id>` returns the same data.
+
+![Dashboard](.github/assets/dashboard.png)
+
 ### Shared project memory
 
 Every agent starts a project knowing what the last one knew:

@@ -9,17 +9,18 @@ import { renderDocs } from './components/docs.js';
 import { renderMail } from './components/mail.js';
 import { renderBoard } from './components/board.js';
 import { renderHub } from './components/hub.js';
+import { renderDashboard } from './components/dashboard.js';
 import { toast } from './components/toast.js';
 import { icon } from './icons.js';
 import { logoMark } from './logo.js';
 import { startLive, onLive, onLiveState, busy, enableBrowserNotifications, liveState } from './live.js';
 
-type Page = 'credentials' | 'agents' | 'hub' | 'board' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
+type Page = 'credentials' | 'dashboard' | 'agents' | 'hub' | 'board' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
 
-const PAGES: Page[] = ['credentials', 'agents', 'hub', 'board', 'audit', 'settings', 'connectors', 'docs', 'mail'];
+const PAGES: Page[] = ['credentials', 'dashboard', 'agents', 'hub', 'board', 'audit', 'settings', 'connectors', 'docs', 'mail'];
 
 const PAGE_TITLE: Record<Page, string> = {
-  credentials: 'Credentials', connectors: 'Connectors', mail: 'Mail', agents: 'Agents', hub: 'MCP hub', board: 'Agent board',
+  credentials: 'Credentials', connectors: 'Connectors', mail: 'Mail', dashboard: 'Dashboard', agents: 'Agents', hub: 'MCP hub', board: 'Agent board',
   audit: 'Audit Log', docs: 'Docs', settings: 'Settings',
 };
 
@@ -86,6 +87,9 @@ async function renderLayout(root: HTMLElement) {
   buildTopbar();
 
   // Build sidebar (async — fetches profiles)
+  // Read the page named in the URL first, so the sidebar highlights it
+  const fromHash = window.location.hash.replace('#', '') as Page;
+  if (PAGES.includes(fromHash)) currentPage = fromHash;
   await buildSidebar();
 
   // Live updates: one event stream for every page (same address as the UI)
@@ -93,8 +97,6 @@ async function renderLayout(root: HTMLElement) {
   watchForPageRefresh();
 
   // Render the page named in the URL (so reload keeps you where you were)
-  const fromHash = window.location.hash.replace('#', '') as Page;
-  if (PAGES.includes(fromHash)) currentPage = fromHash;
   navigateTo(currentPage);
 
   if (!hashListenerAdded) {
@@ -157,6 +159,9 @@ async function buildSidebar() {
       </div>
       <div class="nav-item ${currentPage==='mail'        ? 'active' : ''}" data-nav="mail">
         ${icon('mail', 16)} Mail
+      </div>
+      <div class="nav-item ${currentPage==='dashboard'   ? 'active' : ''}" data-nav="dashboard">
+        ${icon('layers', 16)} Dashboard
       </div>
       <div class="nav-item ${currentPage==='agents'      ? 'active' : ''}" data-nav="agents">
         ${icon('agents', 16)} Agents
@@ -310,6 +315,7 @@ function navigateTo(page: Page) {
   if (page === 'connectors')  renderConnectors(content, currentProfile ?? '');
   if (page === 'mail')        renderMail(content, currentProfile ?? '');
   if (page === 'agents')      renderAgents(content);
+  if (page === 'dashboard')   renderDashboard(content);
   if (page === 'hub')         renderHub(content);
   if (page === 'board')       renderBoard(content);
   if (page === 'audit')       renderAudit(content, currentProfile);

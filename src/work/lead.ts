@@ -74,7 +74,7 @@ export function leadOverview(project: string) {
       done: by('done').length,
     },
     suggestions: suggestAssignments(tasks, lead?.name ?? null),
-    locks: listLocks({ project: p.id }).map((l) => ({ path: l.path, holder: l.holder, task_id: l.task_id, until: new Date(l.expires_at).toISOString() })),
+    locks: listLocks({ project: p.id }).map((l) => ({ id: l.id, path: l.path, holder: l.holder, task_id: l.task_id, until: new Date(l.expires_at).toISOString() })),
     worktrees: listWorktreeRecords({ project: p.id }).map((w) => ({ agent: w.agent, branch: w.branch, path: w.path, task_id: w.task_id })),
     state: state ? { version: state.version, body: state.body } : null,
   };
