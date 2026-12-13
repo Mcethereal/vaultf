@@ -159,6 +159,24 @@ If you changed `VAULT_DATA_DIR` or `PORT`, set the same values in the agent's `e
 
 ---
 
+## Start at login (Windows)
+
+Agents can only connect while the VaultF server is running. To have it start on its own
+every time you log in, with no window and without opening the UI, double-click
+`autostart.bat` (or run it from a terminal). It registers a per-user Task Scheduler task
+named **VaultF**; no admin rights are needed.
+
+```bat
+autostart.bat            :: install and start now
+autostart.bat status     :: is it registered / running?
+autostart.bat uninstall  :: remove it and stop the background server
+```
+
+The task runs `scripts/autostart/start-background.ps1`, which starts the API + MCP server on
+`127.0.0.1:4737`, skips the start if something already listens there, and restarts the server
+up to 3 times if it crashes. Logs go to `logs/background.log` and `logs/autostart.log`.
+The vault still starts **locked**: unlock it once in the UI after logging in so agents can read secrets.
+
 ## MCP tools
 
 | Tool | Returns |

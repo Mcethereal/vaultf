@@ -91,7 +91,7 @@ export async function renderMail(root: HTMLElement, profileId: string) {
         </div>
         <div class="form-row">
           <label>Recipient allowlist (optional)</label>
-          <input data-field="recipient_allowlist" placeholder="Empty = anyone. e.g. @havenwatchfoundation.org, partner@example.org"
+          <input data-field="recipient_allowlist" placeholder="Empty = anyone. e.g. @yourcompany.example, partner@example.org"
                  value="${escHtml(b.recipient_allowlist.join(', '))}" />
         </div>
         <button class="btn-ghost btn-sm" data-act="save">Save settings</button>
@@ -208,7 +208,7 @@ function openAddModal(profileId: string, status: { regions: string[]; scopes: st
         <div><label>Mailbox email</label><input id="mb-email" placeholder="intake@yourdomain.org" autocomplete="off" /></div>
         <div><label>Region</label><select id="mb-region">${status.regions.map(r => `<option value="${escHtml(r)}">zoho.${escHtml(r)}</option>`).join('')}</select></div>
       </div>
-      <div class="form-row"><label>Label (optional)</label><input id="mb-label" placeholder="Haven Watch intake" /></div>
+      <div class="form-row"><label>Label (optional)</label><input id="mb-label" placeholder="Support inbox" /></div>
       <div class="form-row"><label>Client ID</label><input id="mb-client-id" autocomplete="off" /></div>
       <div class="form-row"><label>Client Secret</label><input id="mb-client-secret" type="password" autocomplete="off" /></div>
       <div class="form-row">
