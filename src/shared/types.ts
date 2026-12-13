@@ -172,7 +172,10 @@ export type AuditAction =
   | 'agent_update'
   | 'hub_call'
   | 'hub_denied'
-  | 'hub_update';
+  | 'hub_update'
+  | 'lock_acquire'
+  | 'lock_release'
+  | 'project_update';
 
 export interface AuditEntry {
   id: string;

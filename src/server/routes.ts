@@ -48,6 +48,7 @@ import { isBoardEnabled } from '../board/mcp-tools.js';
 import { registerLiveRoutes } from './live.js';
 import { registerConnectRoutes } from '../connect/routes.js';
 import { registerHubRoutes } from '../hub/routes.js';
+import { registerWorkRoutes } from '../work/routes.js';
 import type { Request, Response } from 'express';
 import type { CreateSecretInput, UpdateSecretInput } from '../shared/types.js';
 
@@ -356,6 +357,7 @@ if (isBoardEnabled()) registerBoardRoutes(r);
 registerLiveRoutes(r);
 registerConnectRoutes(r);
 registerHubRoutes(r);
+if (isBoardEnabled()) registerWorkRoutes(r);
 
 // ─── MCP Agent REST endpoints ─────────────────────────────────────────────────
 

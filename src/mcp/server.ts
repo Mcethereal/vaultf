@@ -27,6 +27,7 @@ import { registerProxyTools } from '../proxy/mcp-tools.js';
 import { registerBoardTools, isBoardEnabled } from '../board/mcp-tools.js';
 import { BOARD_HOW_TO } from '../board/guide.js';
 import { registerHubTools, isHubEnabled } from '../hub/mcp-tools.js';
+import { registerWorkTools } from '../work/mcp-tools.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
@@ -334,6 +335,9 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
 
   // ── board_* (agent-to-agent tasks and notes; BOARD_ENABLED=false turns off) ─
   if (isBoardEnabled()) registerBoardTools(server);
+
+  // ── vaultf_project_* / vaultf_lock_* (projects, file and area locks) ──────
+  if (isBoardEnabled()) registerWorkTools(server);
 
   // ── vaultf_hub_* (the owner's other MCP servers, shared; HUB_ENABLED=false turns off)
   if (isHubEnabled()) registerHubTools(server);

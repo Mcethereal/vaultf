@@ -21,6 +21,8 @@ import { listAgentKeys } from '../server/auth.js';
 import { publish } from '../server/events.js';
 import { ANY_AGENT, OWNER, LIMITS, SKILL_PREFIX } from './types.js';
 import type { BoardItem, BoardKind, BoardStatus, Viewer } from './types.js';
+import { projectFor, DEFAULT_PROJECT } from '../work/projects.js';
+import { acquireLocks, releaseLocks, releaseTaskLocks, normalizePath, LockConflictError } from '../work/locks.js';
 
 export class BoardError extends Error {}
 
@@ -28,6 +30,7 @@ interface Row {
   id: string; kind: string; thread_id: string | null; from_id: string | null; from_name: string;
   to_name: string; status: string; claimed_by_id: string | null; claimed_by_name: string | null;
   payload: string; rev: number; created_at: number; updated_at: number;
+  project_id: string | null; parent_id: string | null; areas: string | null;
 }
 
 interface Payload { title: string; body: string; result: string | null }
@@ -54,8 +57,14 @@ function changed(): void {
 
 // ─── Row helpers ─────────────────────────────────────────────────────────────
 
+function depsOf(id: string): Array<{ id: string; status: string }> {
+  return getDb().prepare(`SELECT b.id, b.status FROM board_deps d JOIN board_items b ON b.id = d.depends_on WHERE d.task_id = ? ORDER BY b.created_at`)
+    .all(id) as Array<{ id: string; status: string }>;
+}
+
 function toItem(r: Row): BoardItem {
   const p = JSON.parse(decryptField(r.payload, getKey())) as Payload;
+  const deps = r.kind === 'task' ? depsOf(r.id) : [];
   return {
     id: r.id,
     kind: r.kind as BoardKind,
@@ -67,6 +76,11 @@ function toItem(r: Row): BoardItem {
     title: p.title,
     body: p.body,
     result: p.result,
+    project: r.project_id ?? DEFAULT_PROJECT,
+    parent_id: r.parent_id,
+    depends_on: deps.map((d) => d.id),
+    blocked_by: deps.filter((d) => d.status !== 'done').map((d) => d.id),
+    areas: r.areas ? JSON.parse(r.areas) as string[] : [],
     rev: r.rev,
     created_at: r.created_at,
     updated_at: r.updated_at,
@@ -177,6 +191,11 @@ export interface PostInput {
   title?: string;
   body: string;
   reply_to?: string;
+  /** Tasks only: project, task it was split from, tasks it waits for, paths/areas to lock. */
+  project?: string;
+  parent_id?: string;
+  depends_on?: string[];
+  areas?: string[];
 }
 
 export function postItem(v: Viewer, input: PostInput): BoardItem {
@@ -207,14 +226,44 @@ export function postItem(v: Viewer, input: PostInput): BoardItem {
     to = resolveRecipient(input.to ?? ANY_AGENT);
   }
 
+  // Work splitting: only tasks carry a project, a parent, dependencies and areas
+  const isTask = input.kind === 'task';
+  const extras = input.depends_on?.length || input.areas?.length || input.parent_id;
+  if (!isTask && extras) throw new BoardError('depends_on, areas and parent_id are for tasks');
+  let parentRow: Row | null = null;
+  if (input.parent_id) {
+    parentRow = getRow(input.parent_id);
+    if (!visibleTo(v, parentRow) || parentRow.kind !== 'task') throw new BoardError(`Parent task "${input.parent_id}" not found`);
+  }
+  let project: string | null = null;
+  try {
+    project = input.project ? projectFor(input.project) : (parentRow?.project_id ?? (threadId ? getRow(threadId).project_id : null));
+  } catch (e) { throw new BoardError(e instanceof Error ? e.message : 'Unknown project'); }
+  const deps = [...new Set(input.depends_on ?? [])];
+  if (deps.length > LIMITS.maxDeps) throw new BoardError(`At most ${LIMITS.maxDeps} dependencies`);
+  for (const d of deps) {
+    let r: Row;
+    try { r = getRow(d); } catch { throw new BoardError(`depends_on: task "${d}" not found`); }
+    if (r.kind !== 'task' || !visibleTo(v, r)) throw new BoardError(`depends_on: task "${d}" not found`);
+  }
+  const areas = (input.areas ?? []).map((a) => {
+    try { return normalizePath(a).path; } catch (e) { throw new BoardError(e instanceof Error ? e.message : 'Bad area'); }
+  });
+  if (areas.length > LIMITS.maxAreas) throw new BoardError(`At most ${LIMITS.maxAreas} areas`);
+
   const id = randomBytes(8).toString('hex');
   const now = Date.now();
   const payload = encryptField(JSON.stringify({ title, body, result: null } satisfies Payload), getKey());
-  getDb().prepare(`
-    INSERT INTO board_items (id, kind, thread_id, from_id, from_name, to_name, status, payload, rev, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, input.kind, threadId, v.kind === 'agent' ? v.id : null, viewerName(v), to,
-    input.kind === 'task' ? 'open' : 'posted', payload, nextRev(), now, now);
+  const db = getDb();
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO board_items (id, kind, thread_id, from_id, from_name, to_name, status, payload, rev, created_at, updated_at, project_id, parent_id, areas)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, input.kind, threadId, v.kind === 'agent' ? v.id : null, viewerName(v), to,
+      isTask ? 'open' : 'posted', payload, nextRev(), now, now, project, input.parent_id ?? null, areas.length ? JSON.stringify([...new Set(areas)]) : null);
+    const dep = db.prepare(`INSERT OR IGNORE INTO board_deps (task_id, depends_on) VALUES (?, ?)`);
+    for (const d of deps) dep.run(id, d);
+  })();
   changed();
   const item = toItem(getRow(id));
   if (item.kind === 'task' && item.to === OWNER && v.kind === 'agent') {
@@ -231,6 +280,8 @@ export interface ListInput {
   status?: BoardStatus | 'active';
   since_rev?: number;
   thread_id?: string;
+  /** Only this project. */
+  project?: string;
   limit?: number;
 }
 
@@ -250,6 +301,12 @@ export function listItems(v: Viewer, input: ListInput = {}): BoardItem[] {
   else if (input.status) { where.push('status = ?'); params.push(input.status); }
   if (input.since_rev !== undefined) { where.push('rev > ?'); params.push(input.since_rev); }
   if (input.thread_id) { where.push('(id = ? OR thread_id = ?)'); params.push(input.thread_id, input.thread_id); }
+  if (input.project) {
+    let pid: string;
+    try { pid = projectFor(input.project); } catch (e) { throw new BoardError(e instanceof Error ? e.message : 'Unknown project'); }
+    if (pid === DEFAULT_PROJECT) where.push(`(project_id IS NULL OR project_id = '${DEFAULT_PROJECT}')`);
+    else { where.push('project_id = ?'); params.push(pid); }
+  }
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   // With since_rev, oldest change first so a poller can walk forward;
   // otherwise newest first.
@@ -281,12 +338,30 @@ export function claimItem(v: Viewer & { kind: 'agent' }, id: string): BoardItem 
       ? `This task is for agents with the skill "${r.to_name.slice(SKILL_PREFIX.length)}". Add it with vaultf_board_profile if you have it.`
       : `This task is addressed to "${r.to_name}"`);
   }
+  if (r.status === 'claimed' && r.claimed_by_id === v.id) return toItem(r);
+  // Dependencies first: a task waits until everything it depends on is done
+  const waiting = depsOf(id).filter((d) => d.status !== 'done');
+  if (waiting.length) {
+    throw new BoardError(`Task is blocked: it depends on ${waiting.map((d) => `${d.id} (${d.status})`).join(', ')}. Pick another task or wait for those to be done.`);
+  }
+  // Areas: lock them for this task, all or nothing, before taking the claim
+  const areas = r.areas ? JSON.parse(r.areas) as string[] : [];
+  const holder = { id: v.id, name: v.name };
+  if (areas.length && r.status === 'open') {
+    try {
+      acquireLocks(holder, { project: r.project_id ?? undefined, paths: areas, task_id: id, reason: `task ${id}` });
+    } catch (e) {
+      if (e instanceof LockConflictError) throw new BoardError(`Cannot claim yet: ${e.message}`);
+      throw new BoardError(e instanceof Error ? e.message : 'Could not lock the task areas');
+    }
+  }
   // Atomic: only one agent wins an open task
   const res = getDb().prepare(`
     UPDATE board_items SET status = 'claimed', claimed_by_id = ?, claimed_by_name = ?, rev = ?, updated_at = ?
     WHERE id = ? AND status = 'open'
   `).run(v.id, v.name, nextRev(), Date.now(), id);
   if (res.changes === 0) {
+    if (areas.length) releaseLocks(holder, { task_id: id });
     const now = getRow(id);
     if (now.claimed_by_id === v.id && now.status === 'claimed') return toItem(now);
     throw new BoardError(`Task is ${now.status}${now.claimed_by_name ? ` by ${now.claimed_by_name}` : ''}, not open`);
@@ -324,6 +399,7 @@ export function handoffItem(v: Viewer, id: string, to: string, notes: string): {
     UPDATE board_items SET status = 'open', to_name = ?, claimed_by_id = NULL, claimed_by_name = NULL, rev = ?, updated_at = ?
     WHERE id = ?
   `).run(target, nextRev(), Date.now(), id);
+  releaseTaskLocks(id);
   changed();
   return { task: toItem(getRow(id)), note };
 }
@@ -355,6 +431,15 @@ export function updateItem(v: Viewer, id: string, action: UpdateAction, result?:
     UPDATE board_items SET status = ?, claimed_by_id = ?, claimed_by_name = ?, payload = ?, rev = ?, updated_at = ?
     WHERE id = ?
   `).run(status, claimId, claimName, encryptField(JSON.stringify(payload), getKey()), nextRev(), Date.now(), id);
+  // The task no longer needs its areas
+  releaseTaskLocks(id);
+  // Tasks waiting on this one change too (they may be ready now): bump them
+  // so vaultf_board_wait shows them to their agents
+  if (status === 'done' || status === 'failed' || status === 'cancelled') {
+    const waiting = getDb().prepare(`SELECT task_id FROM board_deps WHERE depends_on = ?`).all(id) as Array<{ task_id: string }>;
+    const bump = getDb().prepare(`UPDATE board_items SET rev = ? WHERE id = ?`);
+    for (const w of waiting) bump.run(nextRev(), w.task_id);
+  }
   changed();
   return toItem(getRow(id));
 }
@@ -375,6 +460,7 @@ export function clearFinished(olderThanMs = 0): number {
   const cutoff = Date.now() - olderThanMs;
   const res = getDb().prepare(`
     DELETE FROM board_items WHERE updated_at <= ? AND status IN ('done', 'failed', 'cancelled', 'posted')
+      AND NOT (status IN ('failed', 'cancelled') AND id IN (SELECT depends_on FROM board_deps))
   `).run(cutoff);
   if (res.changes) changed();
   return res.changes;
@@ -410,4 +496,89 @@ export function waitForItems(v: Viewer, sinceRev: number, timeoutMs: number, inp
     events.on('change', onChange);
     events.on('lock', onLockEv);
   });
+}
+
+// ─── Work splitting ──────────────────────────────────────────────────────────
+
+export interface SplitTask {
+  /** Short name for this subtask, so others in the same split can depend on it. */
+  ref: string;
+  title: string;
+  body?: string;
+  to?: string;
+  /** refs of other subtasks in this split, or ids of existing tasks. */
+  depends_on?: string[];
+  areas?: string[];
+}
+
+/**
+ * Breaks work into tasks in one go: each subtask can depend on others (by
+ * ref) and name the areas it edits. Checked as a whole first (unknown refs,
+ * cycles, bad recipients, bad paths), then posted in dependency order, so a
+ * plan is either posted completely or not at all.
+ */
+export function splitWork(v: Viewer, input: { parent_id?: string; project?: string; tasks: SplitTask[] }): BoardItem[] {
+  const tasks = input.tasks ?? [];
+  if (!tasks.length) throw new BoardError('Give at least one task');
+  if (tasks.length > 50) throw new BoardError('At most 50 tasks in one split');
+  const refs = new Map<string, SplitTask>();
+  for (const t of tasks) {
+    const ref = String(t.ref ?? '').trim();
+    if (!ref) throw new BoardError('Every task needs a ref (a short name, e.g. "api")');
+    if (refs.has(ref)) throw new BoardError(`ref "${ref}" is used twice`);
+    if (!String(t.title ?? '').trim()) throw new BoardError(`Task "${ref}" needs a title`);
+    refs.set(ref, t);
+    resolveRecipient(t.to ?? ANY_AGENT);
+    for (const a of t.areas ?? []) { try { normalizePath(a); } catch (e) { throw new BoardError(`${ref}: ${e instanceof Error ? e.message : 'bad area'}`); } }
+  }
+  if (input.parent_id) {
+    const p = getRow(input.parent_id);
+    if (!visibleTo(v, p) || p.kind !== 'task') throw new BoardError(`Parent task "${input.parent_id}" not found`);
+  }
+  if (input.project) { try { projectFor(input.project); } catch (e) { throw new BoardError(e instanceof Error ? e.message : 'Unknown project'); } }
+  // Order by dependencies (Kahn); anything left over is a cycle
+  const order: string[] = [];
+  const indeg = new Map<string, number>();
+  for (const [ref, t] of refs) {
+    let n = 0;
+    for (const d of t.depends_on ?? []) {
+      if (refs.has(d)) n++;
+      else {
+        let r: Row;
+        try { r = getRow(d); } catch { throw new BoardError(`${ref}: depends_on "${d}" is neither a ref in this split nor a task id`); }
+        if (r.kind !== 'task' || !visibleTo(v, r)) throw new BoardError(`${ref}: depends_on "${d}" is not a task you can see`);
+      }
+    }
+    indeg.set(ref, n);
+  }
+  const queue = [...refs.keys()].filter((r) => indeg.get(r) === 0);
+  while (queue.length) {
+    const r = queue.shift()!;
+    order.push(r);
+    for (const [other, t] of refs) {
+      if ((t.depends_on ?? []).includes(r)) {
+        indeg.set(other, indeg.get(other)! - 1);
+        if (indeg.get(other) === 0) queue.push(other);
+      }
+    }
+  }
+  if (order.length !== refs.size) {
+    throw new BoardError(`Dependency cycle between: ${[...refs.keys()].filter((r) => !order.includes(r)).join(', ')}`);
+  }
+  const ids = new Map<string, string>();
+  const out: BoardItem[] = [];
+  for (const ref of order) {
+    const t = refs.get(ref)!;
+    const item = postItem(v, {
+      kind: 'task', title: t.title, body: t.body ?? '', to: t.to ?? ANY_AGENT,
+      ...(input.project ? { project: input.project } : {}),
+      ...(input.parent_id ? { parent_id: input.parent_id } : {}),
+      depends_on: (t.depends_on ?? []).map((d) => ids.get(d) ?? d),
+      areas: t.areas ?? [],
+    });
+    ids.set(ref, item.id);
+    out.push(item);
+  }
+  // Return in the order given, with refs resolved
+  return tasks.map((t) => out.find((o) => o.id === ids.get(t.ref))!);
 }

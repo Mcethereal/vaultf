@@ -16,6 +16,7 @@ export type HubEvent =
   | { type: 'board'; rev: number }
   | { type: 'agents' }
   | { type: 'hub'; rev: string }
+  | { type: 'work' }
   | { type: 'approval'; kind: ApprovalKind; id: string; agent: string; title: string; detail: string }
   | { type: 'lock' };
 
