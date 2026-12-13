@@ -19,6 +19,7 @@ import { homedir } from 'node:os';
 import { listProfiles } from '../server/profiles.js';
 import { listSecrets, getSecret } from '../server/secrets.js';
 import { writeAudit } from '../server/audit.js';
+import { publish } from '../server/events.js';
 import type { AgentClaims } from '../server/auth.js';
 import type { Secret, AuditAction } from '../shared/types.js';
 import type { ApiAccessConfig } from './types.js';
@@ -249,6 +250,9 @@ export async function credentialRequest(claims: AgentClaims, input: CredentialRe
   // Owner approval, once per agent + credential
   const existing = findGrant(s.id, claims.agent_id);
   const grant = existing ?? requestGrant(s.id, s.profile_id, claims.agent_id, claims.agent_name);
+  if (!existing) {
+    publish({ type: 'approval', kind: 'api_grant', id: grant.id, agent: claims.agent_name, title: s.label, detail: 'wants to call APIs with' });
+  }
   if (grant.status !== 'approved') {
     await audit(claims, s, existing ? 'api_denied' : 'api_grant', existing ? `api: ${grant.status}` : `api: access requested by ${claims.agent_name}`, variants);
     if (grant.status === 'pending') {

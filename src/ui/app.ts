@@ -11,6 +11,7 @@ import { renderBoard } from './components/board.js';
 import { toast } from './components/toast.js';
 import { icon } from './icons.js';
 import { logoMark } from './logo.js';
+import { startLive, onLive, onLiveState, busy, enableBrowserNotifications, liveState } from './live.js';
 
 type Page = 'credentials' | 'agents' | 'board' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
 
@@ -50,7 +51,7 @@ export async function renderApp(root: HTMLElement) {
         <div class="unlock-card">
           <div class="unlock-icon" style="color:var(--danger)">${icon('warning', 32)}</div>
           <div class="unlock-title" style="color:var(--danger)">Server unreachable</div>
-          <div class="unlock-sub">Could not reach VaultF on port 4737. Close the VaultF windows and start <code>run.bat</code> again, then refresh this page.</div>
+          <div class="unlock-sub">Could not reach VaultF at <code>http://127.0.0.1:4737</code>. Start <code>run.bat</code> (or run <code>autostart.bat</code> once so it starts with Windows), then refresh this page.</div>
         </div>
       </div>`;
     return;
@@ -85,6 +86,10 @@ async function renderLayout(root: HTMLElement) {
 
   // Build sidebar (async — fetches profiles)
   await buildSidebar();
+
+  // Live updates: one event stream for every page (same address as the UI)
+  startLive();
+  watchForPageRefresh();
 
   // Render the page named in the URL (so reload keeps you where you were)
   const fromHash = window.location.hash.replace('#', '') as Page;
@@ -210,7 +215,10 @@ function buildTopbar() {
       <div class="topbar-title" id="topbar-crumb"></div>
     </div>
     <div class="topbar-right">
-      <span class="status-pill" title="Agents can authenticate while the vault is unlocked"><span class="pulse-dot"></span>Unlocked</span>
+      <span class="status-pill" id="live-pill" title="Agents can authenticate while the vault is unlocked. Pages update live."><span class="pulse-dot"></span><span id="live-text">Unlocked</span></span>
+      <button class="approvals-bell" id="btn-approvals" title="Waiting for you: API access requests, emails to approve, tasks for you">
+        ${icon('bell', 16)}<span class="bell-count" id="bell-count" hidden>0</span>
+      </button>
       <button class="theme-toggle" id="btn-theme" title="Toggle light/dark">
         ${document.documentElement.dataset['theme'] === 'dark' ? icon('sun', 16) : icon('moon', 16)}
       </button>
@@ -219,6 +227,20 @@ function buildTopbar() {
       </button>
     </div>
   `;
+  onLiveState((st) => {
+    const text = document.getElementById('live-text');
+    const pill = document.getElementById('live-pill');
+    if (text) text.textContent = st.connected ? 'Unlocked · live' : 'Unlocked · reconnecting';
+    pill?.classList.toggle('offline', !st.connected);
+    const count = document.getElementById('bell-count');
+    if (count) { count.textContent = String(st.approvals); count.hidden = st.approvals === 0; }
+    document.getElementById('btn-approvals')?.classList.toggle('has-items', st.approvals > 0);
+  });
+  document.getElementById('btn-approvals')?.addEventListener('click', async () => {
+    // Without Windows toasts from the server, offer browser notifications once
+    if (!liveState().desktopByServer) await enableBrowserNotifications();
+    location.hash = 'agents';
+  });
   document.getElementById('btn-lock')?.addEventListener('click', async () => {
     try { await api.lock(); } catch { /* ignore */ }
     api.setSessionToken(null);
@@ -232,6 +254,38 @@ function buildTopbar() {
     // Update icon
     const btn = document.getElementById('btn-theme');
     if (btn) btn.innerHTML = isDark ? icon('moon', 16) : icon('sun', 16);
+  });
+}
+
+/**
+ * Pages without their own live handling re-render when something they show
+ * changes (an agent saved a secret, a new audit entry...). Agents and Board
+ * update themselves. Waits while a dialog is open or a field has focus.
+ */
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let pageWatcher = false;
+function watchForPageRefresh() {
+  if (pageWatcher) return;
+  pageWatcher = true;
+  onLive((e) => {
+    if (e.type !== 'audit' && e.type !== 'approval') return;
+    const p = currentPage;
+    const fromAgent = e.type === 'audit' && e.caller !== 'ui';
+    const relevant =
+      (p === 'audit' && e.type === 'audit') ||
+      ((p === 'credentials' || p === 'connectors') && fromAgent && /^(create|update|delete)$/.test(e.action)) ||
+      (p === 'mail' && (e.type === 'approval' ? e.kind === 'mail_draft' : fromAgent && /^mail_(draft|send|update)$/.test(e.action)));
+    if (!relevant || refreshTimer) return;
+    const run = () => {
+      refreshTimer = null;
+      if (currentPage !== p) return;
+      if (busy()) { refreshTimer = setTimeout(run, 1000); return; }
+      const scroller = document.querySelector<HTMLElement>('.main-area');
+      const top = scroller?.scrollTop ?? 0;
+      navigateTo(p);
+      if (scroller) setTimeout(() => { scroller.scrollTop = top; }, 150);
+    };
+    refreshTimer = setTimeout(run, 400);
   });
 }
 

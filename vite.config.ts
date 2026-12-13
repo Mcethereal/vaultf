@@ -9,8 +9,12 @@ export default defineConfig({
     outDir: resolve(__dirname, 'dist/ui'),
     emptyOutDir: true,
   },
+  // Contributors only: `npm run ui:dev` serves the UI with hot reload on 4738
+  // and proxies /api to the real server. Everyone else uses the built UI at
+  // http://127.0.0.1:4737 (run.bat / run.sh / autostart build it).
   server: {
     port: 4738,
+    strictPort: true,
     host: '127.0.0.1',
     fs: {
       // Allow serving files from project root (needed for ../shared/ imports)

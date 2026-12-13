@@ -13,6 +13,7 @@ import routes from './routes.js';
 import { mountMcpHttp } from '../mcp/http.js';
 import { getDb } from './db.js';
 import { isVaultInitialized } from './auth.js';
+import { startDesktopNotifier, desktopNotificationsEnabled } from './notify.js';
 
 const PORT        = parseInt(process.env['PORT'] ?? '4737', 10);
 const UI_ENABLED  = process.env['UI_ENABLED'] !== 'false';
@@ -36,20 +37,26 @@ app.use(routes);
 mountMcpHttp(app);
 
 // ─── Serve UI (optional) ──────────────────────────────────────────────────────
+// One address for everything: the API, MCP and the UI are all served on
+// http://127.0.0.1:<PORT> (4737). run.bat and the autostart task build the UI
+// into dist/ui first. (Contributors can still run Vite with hot reload via
+// `npm run ui:dev`, which proxies /api to this server.)
 if (UI_ENABLED) {
-  // In dev (tsx watch): Vite serves the UI on a separate port proxied here
-  // In prod (after build): serve static from dist/ui
   const uiDistPath = join(__dirname, '../../dist/ui');
-  if (existsSync(uiDistPath)) {
-    app.use(express.static(uiDistPath));
+  if (existsSync(join(uiDistPath, 'index.html'))) {
+    app.use(express.static(uiDistPath, { index: 'index.html', maxAge: 0 }));
     // SPA fallback
     app.get('*', (_req, res) => {
       res.sendFile(join(uiDistPath, 'index.html'));
     });
   } else {
-    // Dev mode: redirect to Vite dev server
-    const VITE_PORT = PORT + 1;
-    app.get('/', (_req, res) => res.redirect(`http://127.0.0.1:${VITE_PORT}`));
+    app.get('/', (_req, res) => {
+      res.status(503).type('html').send(`<!doctype html><meta charset="utf-8"><title>VaultF</title>
+<body style="font-family:system-ui;max-width:560px;margin:80px auto;line-height:1.5">
+<h2>VaultF is running, but the UI is not built yet</h2>
+<p>Close this tab and start <b>run.bat</b> (Windows) or <b>./run.sh</b>, which build the UI, or run <code>npm run build:ui</code> in the VaultF folder and reload.</p>
+<p>The API and MCP endpoint already work at this address.</p></body>`);
+    });
   }
 }
 
@@ -65,10 +72,13 @@ function start() {
     process.exit(0);
   }
 
+  startDesktopNotifier();
+
   const server = app.listen(PORT, '127.0.0.1', () => {
     const ui = UI_ENABLED ? ` | UI: http://127.0.0.1:${PORT}` : ' | UI disabled';
     console.log(`\n🔐 VaultF running on http://127.0.0.1:${PORT}${ui}`);
     console.log(`   MCP:      http://127.0.0.1:${PORT}/mcp  (stdio bridge: dist/mcp/stdio.js)`);
+    console.log(`   Desktop notifications: ${desktopNotificationsEnabled() ? 'on' : 'off'}`);
     console.log(`   Initialized: ${isVaultInitialized()}\n`);
   });
 

@@ -45,18 +45,27 @@ if (-not (Test-Path $tsx)) { Write-Note 'node_modules is missing. Run setup.bat 
 
 if (-not (Test-Path '.env') -and (Test-Path '.env.example')) { Copy-Item '.env.example' '.env' }
 
-# The stdio bridge (dist/mcp/stdio.js) is what Claude Desktop launches. Build it
-# if it is missing so a fresh checkout works after the first login.
-if (-not (Test-Path (Join-Path $root 'dist\mcp\stdio.js'))) {
-  Write-Note 'Building the MCP stdio bridge...'
+# Build the MCP bridge (what agent apps launch) and the UI (served on the same
+# address as the API) when they are missing or older than the source, so the
+# task always serves the code that is checked out.
+$stamp = Join-Path $root 'dist\.build-stamp'
+$needBuild = -not (Test-Path (Join-Path $root 'dist\mcp\stdio.js')) -or -not (Test-Path (Join-Path $root 'dist\ui\index.html')) -or -not (Test-Path $stamp)
+if (-not $needBuild) {
+  $built = (Get-Item $stamp).LastWriteTime
+  $newest = Get-ChildItem -Path (Join-Path $root 'src') -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if ($newest -and $newest.LastWriteTime -gt $built) { $needBuild = $true }
+}
+if ($needBuild) {
+  Write-Note 'Building VaultF (server, MCP bridge and UI)...'
   $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue).Source
   if ($npm) {
-    Start-Process -FilePath $npm -ArgumentList 'run', 'build:server' -WorkingDirectory $root -NoNewWindow -Wait `
-      -RedirectStandardOutput (Join-Path $logDir 'build.log') -RedirectStandardError (Join-Path $logDir 'build.err.log') | Out-Null
-  }
+    $b = Start-Process -FilePath $npm -ArgumentList 'run', 'build' -WorkingDirectory $root -NoNewWindow -Wait -PassThru `
+      -RedirectStandardOutput (Join-Path $logDir 'build.log') -RedirectStandardError (Join-Path $logDir 'build.err.log')
+    if ($b.ExitCode -eq 0) { Set-Content -Path $stamp -Value (Get-Date -Format s) } else { Write-Note 'Build failed, see logs\build.log. Starting with the last build.' }
+  } else { Write-Note 'npm.cmd not found; skipping the build.' }
 }
 
-Write-Note "Starting VaultF server on 127.0.0.1:$port"
+Write-Note "Starting VaultF on http://127.0.0.1:$port (UI, API and MCP)"
 $p = Start-Process -FilePath $node.Source -ArgumentList "`"$tsx`"", 'src/server/index.ts' `
   -WorkingDirectory $root -NoNewWindow -PassThru `
   -RedirectStandardOutput $outLog -RedirectStandardError $errLog

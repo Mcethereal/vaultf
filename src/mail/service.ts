@@ -13,6 +13,7 @@
  */
 
 import { writeAudit } from '../server/audit.js';
+import { publish } from '../server/events.js';
 import { redactText } from '../shared/redact.js';
 import { listMailboxes, getMailbox, getProvider, toMailboxSummary, type Mailbox } from './mailboxes.js';
 import {
@@ -253,6 +254,9 @@ export async function mailDraft(caller: MailCaller, input: {
     created_by: caller.agent_name,
   });
   await audit(caller, m, 'mail_draft', rec.id);
+  if (m.config.send_mode === 'ui_approval') {
+    publish({ type: 'approval', kind: 'mail_draft', id: rec.id, agent: caller.agent_name, title: draft.subject || '(no subject)', detail: `wants to send from ${rec.from} to ${draft.to.join(', ')}` });
+  }
 
   const blocked = [...draft.to, ...draft.cc, ...draft.bcc].filter((a) => !allowed(a, m.config.recipient_allowlist));
   return {

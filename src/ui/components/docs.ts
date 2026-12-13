@@ -234,11 +234,12 @@ function sectionConnectingAgents() {
 
   return `
     ${h2('Connecting an agent')}
+    ${callout('info', '<strong>Easiest:</strong> <strong>Agents</strong> &rarr; <strong>Connect an agent</strong>. Pick Claude Desktop, Claude Code or Antigravity; VaultF makes the key, writes it into the app on this PC, checks it with a real call and waits for the app to sign in. You never see or copy the key. The steps below are the manual way, for other apps.')}
     ${h3('Step 1 — Build the MCP server')}
     ${pre(buildCmd)}
 
     ${h3('Step 2 — Create an agent key')}
-    ${p('Go to <strong>Agents</strong> &rarr; <strong>New agent key</strong>. Name it (e.g. <code>freebuff</code>), choose which profiles it can access, and copy the key &mdash; shown exactly once.')}
+    ${p('Go to <strong>Agents</strong> &rarr; <strong>New key manually</strong>. Name it (e.g. <code>freebuff</code>), choose which profiles it can access, and copy the key &mdash; shown exactly once.')}
     ${callout('warn', 'The agent key is shown only once at creation. Store it immediately in your agent\'s MCP config.')}
 
     ${h3('Step 3 — Add it to your agent')}
@@ -357,7 +358,8 @@ function sectionConfiguration() {
     ${table(
       ['Variable', 'Default', 'Description'],
       [
-        [code('PORT'),               code('4737'), 'API server port (loopback only)'],
+        [code('PORT'),               code('4737'), 'The one address: UI, API and MCP (loopback only)'],
+        [code('DESKTOP_NOTIFICATIONS'), 'on (Windows)', 'Windows toasts when an approval waits for you; false turns them off'],
         [code('UI_ENABLED'),         code('true'), 'Set false for headless / agent-only mode'],
         [code('AUTO_LOCK_MINUTES'),  code('60'),   'Minutes of inactivity before auto-lock'],
         [code('AGENT_TOKEN_HOURS'),  code('6'),    'How long a scoped agent JWT stays valid'],

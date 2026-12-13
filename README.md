@@ -82,16 +82,14 @@ cd vaultf
 
 The setup script: checks Node version → installs deps (~30 seconds, no native compilation) → builds the MCP binary → offers to launch.
 
-After setup, use **`run.bat`** or **`./run.sh`** to start any time.
+After setup, use **`run.bat`** or **`./run.sh`** to start any time (or `npm start`).
 
-> Manual start (two terminals):
-> ```bash
-> npm run dev   # API on :4737
-> npm run ui    # UI  on :4738
-> ```
+VaultF has **one address: http://127.0.0.1:4737**. The UI, the API and the MCP endpoint all live there,
+whether you start it with `run.bat`, `run.sh`, `npm start` or the [autostart task](#start-at-login-windows).
+The scripts build the UI first, so there is no second port to remember.
 
-Open **http://127.0.0.1:4738**, set your passphrase, name your first profile.
-Then add accounts from **Connectors**, create a key under **Agents**, and check everything with:
+Open **http://127.0.0.1:4737**, set your passphrase, name your first profile.
+Then add accounts from **Connectors**, connect an agent under **Agents** (**Connect an agent**), and check everything with:
 
 ```bash
 npm run vaultf -- doctor
@@ -101,6 +99,23 @@ npm run vaultf -- doctor
 
 ## Connecting an AI agent via MCP
 
+### The one-click way: Connect an agent
+
+Open **http://127.0.0.1:4737** → **Agents** → **Connect an agent**, pick **Claude Desktop**, **Claude Code**
+or **Antigravity**, the profiles it may use and whether it may write. VaultF then:
+
+1. makes a key for that agent and writes it straight into the app's MCP config on this PC (backing up the old file
+   and keeping your other servers). **The key is never shown**, never copied, never in a chat;
+2. runs a **live check**: it starts the stdio bridge exactly the way the app will, signs in and makes a real tool call;
+3. tells you the one thing left to do in the app, and **waits for the app itself to sign in**, turning green when it does.
+
+Claude Desktop only loads MCP servers when it starts, and closing its window leaves it running in the tray.
+The wizard notices when it is still running and offers **Restart Claude Desktop for me** (or quit it from the
+tray icon yourself). **Reconnect** on an agent's row writes a fresh key into the app and ends the old one,
+keeping the agent's name, skills and board history.
+
+### The manual way
+
 ### 1. Build the MCP server
 ```bash
 npm run build:server
@@ -108,12 +123,12 @@ npm run build:server
 ```
 
 ### 2. Create an agent key
-Open **http://127.0.0.1:4738** → **Agents** → **New agent key**.  
+Open **http://127.0.0.1:4737** → **Agents** → **New key manually**.  
 Name it, choose profiles, copy the key — shown once.
 
 ### 3. Add to your agent's MCP config
 
-**Claude Desktop on Windows, the easy way:** double-click `connect-claude.bat` and paste the key.
+**Claude Desktop on Windows:** double-click `connect-claude.bat` and paste the key.
 It finds Claude Desktop's config (normal and Microsoft Store installs), backs it up, adds VaultF,
 keeps your other servers and checks the key. Then fully quit and reopen Claude Desktop.
 (Elsewhere: `node scripts/connect-agent.mjs claude-desktop`.)
@@ -187,10 +202,29 @@ autostart.bat status     :: is it registered / running?
 autostart.bat uninstall  :: remove it and stop the background server
 ```
 
-The task runs `scripts/autostart/start-background.ps1`, which starts the API + MCP server on
-`127.0.0.1:4737`, skips the start if something already listens there, and restarts the server
-up to 3 times if it crashes. Logs go to `logs/background.log` and `logs/autostart.log`.
-The vault still starts **locked**: unlock it once in the UI after logging in so agents can read secrets.
+The task runs `scripts/autostart/start-background.ps1`, which serves VaultF (UI, API and MCP) on
+`http://127.0.0.1:4737`, rebuilds first when the source is newer than the last build, skips the start if
+something already listens there, and restarts the server up to 3 times if it crashes. Logs go to
+`logs/background.log` and `logs/autostart.log`. With the task installed, `run.bat` rebuilds and restarts the
+task instead of opening a second server. The vault still starts **locked** after every restart or login:
+unlock it once in the UI so agents can read secrets.
+
+## Approvals pop up, pages update live
+
+Some things wait for you: an agent asking to call an API with a credential (`credential_request`), an email
+draft on a mailbox that needs your approval, a board task an agent addressed to you. VaultF now tells you:
+
+- **Windows desktop notifications.** The server shows a native toast the moment a request arrives, even with no
+  browser open. Click it to open the Agents page. `DESKTOP_NOTIFICATIONS=false` turns it off. On Mac and Linux,
+  the UI offers browser notifications instead.
+- **One "Waiting for you" list** at the top of **Agents**: Allow / Block API access, read and Approve / Discard
+  emails, open tasks meant for you. The bell in the top bar shows how many are waiting, on every page.
+- **Live pages.** The UI keeps one server-sent event stream open (`GET /api/events`, loopback only, owner token in
+  the header, never in a URL). Agents, Board, Audit, Mail and Credentials refresh by themselves when something
+  changes; they wait while you have a dialog open or are typing. The stream closes the moment the vault locks.
+
+Notifications and events carry names and labels only (which agent, which credential, the email subject),
+never secret values.
 
 ## MCP tools
 
@@ -346,11 +380,25 @@ If an agent also has other "board" tools (for example a Vercel connector), name 
 Claude Code calls `vaultf_board_post`; Antigravity, looping on `vaultf_board_wait`, gets the task, `vaultf_board_claim`s it,
 does the work (using `credential_request` for the Gemini key) and reports with `vaultf_board_update`
 (`done`, result: the file path). Claude Code sees the result with `vaultf_board_read` or its own `vaultf_board_wait`.
-Watch it live on the **Board** page, post tasks yourself, cancel or clear them.
+Watch it live on the **Board** page, post tasks yourself, hand them off, cancel or clear them.
+
+**Working together, not just passing messages:**
+
+- **Skills.** Each agent has skills (`images`, `frontend`, `code-review`...). Agents set their own with
+  `vaultf_board_profile`; you can edit them on the Agents page. Address a task to `skill:images` and whichever
+  agent has that skill can claim it, so you don't have to know which app is good at what.
+- **Who is around.** `vaultf_board_agents` lists every agent with its skills, one line about it and whether it is
+  online (made a call in the last 5 minutes). Its answer and the MCP server instructions also carry a short
+  *how we work together* guide, so every agent follows the same protocol without you explaining it.
+- **Handoff with context.** `vaultf_board_update` with `action: "handoff"`, `to` and notes passes a task to
+  another agent or skill: the notes join the task's thread and the task reopens for the new owner.
+- **Artifacts.** `vaultf_board_post` with `kind: "artifact"` shares a named output (a file path, a report, a
+  diff, JSON) on a task's thread. Whoever holds the task sees its whole thread: earlier notes, handoffs and artifacts.
 
 - **Local only.** The board lives in the VaultF process on `127.0.0.1`; nothing is sent anywhere.
-- **Scoped by key.** An agent sees only items it sent, items addressed to it or to any agent, and tasks it claimed.
-  Only the addressee (or anyone, for `*`) can claim; only the claimer can finish; only the sender can cancel.
+- **Scoped by key.** An agent sees only items it sent, items addressed to it, to any agent or to one of its
+  skills, and tasks it claimed (with their threads). Only an addressee can claim; only the claimer can finish or
+  hand off; only the sender can cancel.
   Tasks addressed to `owner` are for you and can't be claimed by agents.
 - **Encrypted and audited.** Titles, bodies and results are encrypted with the vault key, readable only while
   unlocked. Each post, claim and status change is in the audit log (who, which item, to whom; never the text).
@@ -363,7 +411,7 @@ Watch it live on the **Board** page, post tasks yourself, cancel or clear them.
 Copy `.env.example` to `.env`:
 
 ```env
-PORT=4737                 # API port (loopback only)
+PORT=4737                 # the one address: UI, API and MCP (loopback only)
 UI_ENABLED=true           # false = headless/agent-only mode
 AUTO_LOCK_MINUTES=60      # inactivity lock timeout
 AGENT_TOKEN_HOURS=6       # scoped JWT expiry
@@ -371,6 +419,7 @@ VAULT_DATA_DIR=           # override data directory (optional)
 MAIL_ENABLED=false        # true = turn on the mail module (outbound to Zoho only)
 VAULTF_OUTPUT_DIR=        # where credential_request saves images/files (default ~/Downloads/VaultF)
 BOARD_ENABLED=true        # false = no agent board tools or page
+DESKTOP_NOTIFICATIONS=    # Windows: toasts for approvals (default on); false = off
 ```
 
 ---

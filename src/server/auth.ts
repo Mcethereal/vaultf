@@ -26,6 +26,7 @@ import {
   touchSession,
 } from './session.js';
 import { writeAudit } from './audit.js';
+import { publish } from './events.js';
 import { listProfiles } from './profiles.js';
 import { ALL_PROFILES } from '../shared/types.js';
 import type { AgentKey } from '../shared/types.js';
@@ -41,6 +42,26 @@ function getAutoLockMinutes(): number {
 
 function getAgentTokenHours(): number {
   return parseInt(process.env['AGENT_TOKEN_HOURS'] ?? '6', 10);
+}
+
+// ─── Presence ────────────────────────────────────────────────────────────────
+// When each agent last made a call. Memory only: it says who is around now,
+// so it does not need to survive a restart.
+const lastSeen = new Map<string, number>();
+const lastAnnounced = new Map<string, number>();
+
+function markSeen(agentId: string): void {
+  const now = Date.now();
+  lastSeen.set(agentId, now);
+  // Tell the UI at most every 30 s per agent, so busy agents don't flood it
+  if (now - (lastAnnounced.get(agentId) ?? 0) > 30_000) {
+    lastAnnounced.set(agentId, now);
+    publish({ type: 'agents' });
+  }
+}
+
+export function agentLastSeen(agentId: string): number | null {
+  return lastSeen.get(agentId) ?? null;
 }
 
 /** Constant-time string comparison (hashes first so lengths always match). */
@@ -198,6 +219,7 @@ export async function agentAuth(
 
   // Update last_used_at
   db.prepare(`UPDATE agent_keys SET last_used_at = ? WHERE id = ?`).run(Date.now(), matched.id);
+  markSeen(matched.id);
 
   touchSession(getAutoLockMinutes());
 
@@ -238,12 +260,18 @@ export async function verifyAgentToken(token: string): Promise<AgentClaims> {
   }
   // Revoking an agent key must cut off tokens it already holds.
   const row = getDb()
-    .prepare(`SELECT revoked_at FROM agent_keys WHERE id = ?`)
-    .get(String(payload['agent_id'])) as { revoked_at: number | null } | undefined;
+    .prepare(`SELECT revoked_at, rotated_at FROM agent_keys WHERE id = ?`)
+    .get(String(payload['agent_id'])) as { revoked_at: number | null; rotated_at: number | null } | undefined;
   if (!row || row.revoked_at !== null) {
     throw new Error('Invalid or expired agent token: agent key revoked');
   }
+  // A new key for the same agent (Connect wizard) ends tokens from the old key
+  const iatMs = typeof payload['iat'] === 'number' ? payload['iat'] * 1000 : 0;
+  if (row.rotated_at !== null && iatMs < Math.floor(row.rotated_at / 1000) * 1000) {
+    throw new Error('Invalid or expired agent token: the agent key was replaced');
+  }
   touchSession(getAutoLockMinutes());
+  markSeen(String(payload['agent_id']));
   return {
     agent_id: String(payload['agent_id']),
     agent_name: String(payload['agent_name']),
@@ -330,10 +358,18 @@ export async function changePassphrase(
   return uiToken;
 }
 
+function newKeyHash(): { raw_key: string; key_hash: string } {
+  const raw_key  = randomBytes(40).toString('hex'); // 80-char hex key
+  const keySalt  = randomBytes(16).toString('hex');
+  const keyHash  = pbkdf2Sync(raw_key, keySalt, 100_000, 32, 'sha256').toString('hex');
+  return { raw_key, key_hash: `${keySalt}:${keyHash}` }; // store salt:hash together
+}
+
 export async function createAgentKey(
   name: string,
   profiles: string[],
   canWrite: boolean,
+  extra: { client?: string | null; skills?: string[]; about?: string } = {},
 ): Promise<{ id: string; raw_key: string }> {
   const db = getDb();
   const existing = db.prepare(`SELECT revoked_at FROM agent_keys WHERE name = ?`).get(name) as { revoked_at: number | null } | undefined;
@@ -343,32 +379,72 @@ export async function createAgentKey(
       : `Agent key "${name}" already exists`);
   }
 
-  const raw_key  = randomBytes(40).toString('hex'); // 80-char hex key
-  const keySalt  = randomBytes(16).toString('hex');
-  const keyHash  = pbkdf2Sync(raw_key, keySalt, 100_000, 32, 'sha256').toString('hex');
-  const key_hash = `${keySalt}:${keyHash}`; // store salt:hash together
+  const { raw_key, key_hash } = newKeyHash();
   const id = randomBytes(16).toString('hex');
 
   db.prepare(`
-    INSERT INTO agent_keys (id, name, key_hash, profiles, can_write, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(id, name, key_hash, JSON.stringify(profiles), canWrite ? 1 : 0, Date.now());
+    INSERT INTO agent_keys (id, name, key_hash, profiles, can_write, created_at, client, skills, about)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, name, key_hash, JSON.stringify(profiles), canWrite ? 1 : 0, Date.now(),
+    extra.client ?? null, JSON.stringify(cleanSkills(extra.skills ?? [])), (extra.about ?? '').slice(0, 300));
+  publish({ type: 'agents' });
 
   return { id, raw_key };
 }
 
+/**
+ * Gives an existing agent a new key and new permissions, keeping its name
+ * (its board address), skills and history. Tokens from the old key stop
+ * working at once.
+ */
+export function rotateAgentKey(
+  id: string,
+  opts: { profiles: string[]; canWrite: boolean; client?: string | null },
+): { id: string; raw_key: string } {
+  const db = getDb();
+  const row = db.prepare(`SELECT revoked_at FROM agent_keys WHERE id = ?`).get(id) as { revoked_at: number | null } | undefined;
+  if (!row) throw new Error('Agent key not found');
+  if (row.revoked_at !== null) throw new Error('This agent key was revoked. Connect it under a new name.');
+  const { raw_key, key_hash } = newKeyHash();
+  db.prepare(`UPDATE agent_keys SET key_hash = ?, profiles = ?, can_write = ?, client = COALESCE(?, client), rotated_at = ? WHERE id = ?`)
+    .run(key_hash, JSON.stringify(opts.profiles), opts.canWrite ? 1 : 0, opts.client ?? null, Date.now(), id);
+  publish({ type: 'agents' });
+  return { id, raw_key };
+}
+
+const SKILL_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
+
+/** Lowercase, trimmed, unique, at most 20 skills of up to 40 characters. */
+export function cleanSkills(skills: unknown): string[] {
+  if (!Array.isArray(skills)) return [];
+  const out: string[] = [];
+  for (const s of skills) {
+    const v = String(s).trim().toLowerCase().replace(/\s+/g, '-');
+    if (SKILL_RE.test(v) && !out.includes(v)) out.push(v);
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+/** Owner (UI) or the agent itself sets its skills and one-line description. */
+export function updateAgentProfile(id: string, patch: { skills?: unknown; about?: unknown }): AgentKey {
+  const db = getDb();
+  const row = db.prepare(`SELECT id FROM agent_keys WHERE id = ? AND revoked_at IS NULL`).get(id);
+  if (!row) throw new Error('Agent key not found');
+  if (patch.skills !== undefined) db.prepare(`UPDATE agent_keys SET skills = ? WHERE id = ?`).run(JSON.stringify(cleanSkills(patch.skills)), id);
+  if (patch.about !== undefined) db.prepare(`UPDATE agent_keys SET about = ? WHERE id = ?`).run(String(patch.about).replace(/[\r\n]+/g, ' ').slice(0, 300), id);
+  publish({ type: 'agents' });
+  return listAgentKeys().find((a) => a.id === id)!;
+}
+
+interface AgentRow {
+  id: string; name: string; key_hash: string; profiles: string; can_write: number; created_at: number;
+  revoked_at: number | null; last_used_at: number | null; skills: string | null; about: string | null; client: string | null;
+}
+
 export function listAgentKeys(): AgentKey[] {
   const db = getDb();
-  const rows = db.prepare(`SELECT * FROM agent_keys ORDER BY created_at DESC`).all() as Array<{
-    id: string;
-    name: string;
-    key_hash: string;
-    profiles: string;
-    can_write: number;
-    created_at: number;
-    revoked_at: number | null;
-    last_used_at: number | null;
-  }>;
+  const rows = db.prepare(`SELECT * FROM agent_keys ORDER BY created_at DESC`).all() as AgentRow[];
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -377,12 +453,23 @@ export function listAgentKeys(): AgentKey[] {
     created_at: r.created_at,
     revoked_at: r.revoked_at,
     last_used_at: r.last_used_at,
+    skills: r.skills ? (JSON.parse(r.skills) as string[]) : [],
+    about: r.about ?? '',
+    client: r.client,
+    last_seen_at: agentLastSeen(r.id),
   }));
+}
+
+/** Removes a key that was just made and never used (the Connect wizard failed to write it anywhere). */
+export function deleteUnusedAgentKey(id: string): void {
+  getDb().prepare(`DELETE FROM agent_keys WHERE id = ? AND last_used_at IS NULL`).run(id);
+  publish({ type: 'agents' });
 }
 
 export function revokeAgentKey(id: string): void {
   const db = getDb();
   db.prepare(`UPDATE agent_keys SET revoked_at = ? WHERE id = ?`).run(Date.now(), id);
+  publish({ type: 'agents' });
 }
 
 // ─── Wipe ────────────────────────────────────────────────────────────────────

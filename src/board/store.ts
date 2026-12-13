@@ -6,7 +6,8 @@
  *   an agent sees items it sent, items addressed to it or to any agent ('*'),
  *   and tasks it claimed. The owner (UI) sees everything.
  * Who may change what:
- *   claim     an open task addressed to you or to any agent
+ *   claim     an open task addressed to you, to any agent, or to a skill you have
+ *   handoff   the agent holding the claim (or the sender / owner) passes the task on
  *   done/failed/release   only the agent holding the claim
  *   cancel    the sender (or the owner), while the task is not finished
  */
@@ -17,7 +18,8 @@ import { getDb } from '../server/db.js';
 import { getKey, onLock } from '../server/session.js';
 import { encryptField, decryptField } from '../server/crypto.js';
 import { listAgentKeys } from '../server/auth.js';
-import { ANY_AGENT, OWNER, LIMITS } from './types.js';
+import { publish } from '../server/events.js';
+import { ANY_AGENT, OWNER, LIMITS, SKILL_PREFIX } from './types.js';
 import type { BoardItem, BoardKind, BoardStatus, Viewer } from './types.js';
 
 export class BoardError extends Error {}
@@ -43,6 +45,11 @@ function nextRev(): number {
 
 export function currentRev(): number {
   return nextRev() - 1;
+}
+
+function changed(): void {
+  events.emit('change');
+  publish({ type: 'board', rev: currentRev() });
 }
 
 // ─── Row helpers ─────────────────────────────────────────────────────────────
@@ -72,21 +79,37 @@ function getRow(id: string): Row {
   return r;
 }
 
+/** The skill addresses ("skill:images") this agent answers to. */
+function skillAddresses(v: Viewer): string[] {
+  return v.kind === 'agent' ? (v.skills ?? []).map((s) => SKILL_PREFIX + s) : [];
+}
+
+/** True when the item is addressed to this agent: by name, to anyone, or to one of its skills. */
+function addressedTo(v: Viewer & { kind: 'agent' }, toName: string): boolean {
+  return toName === ANY_AGENT
+    || toName.toLowerCase() === v.name.toLowerCase()
+    || skillAddresses(v).includes(toName.toLowerCase());
+}
+
 function visibleTo(v: Viewer, r: Row): boolean {
   if (v.kind === 'owner') return true;
-  return r.from_id === v.id
-    || r.claimed_by_id === v.id
-    || r.to_name === ANY_AGENT
-    || r.to_name.toLowerCase() === v.name.toLowerCase();
+  return r.from_id === v.id || r.claimed_by_id === v.id || addressedTo(v, r.to_name);
+}
+
+/** SQL for "addressed to me" (name, any agent, or one of my skills). */
+function addressedSql(v: Viewer & { kind: 'agent' }): { sql: string; params: unknown[] } {
+  const skills = skillAddresses(v);
+  return {
+    sql: `(to_name = '${ANY_AGENT}' OR to_name = ? COLLATE NOCASE${skills.length ? ` OR to_name IN (${skills.map(() => '?').join(', ')})` : ''})`,
+    params: [v.name, ...skills],
+  };
 }
 
 /** SQL filter matching visibleTo, for listing. */
 function visibilitySql(v: Viewer): { sql: string; params: unknown[] } {
   if (v.kind === 'owner') return { sql: '1 = 1', params: [] };
-  return {
-    sql: `(from_id = ? OR claimed_by_id = ? OR to_name = '${ANY_AGENT}' OR to_name = ? COLLATE NOCASE)`,
-    params: [v.id, v.id, v.name],
-  };
+  const a = addressedSql(v);
+  return { sql: `(from_id = ? OR claimed_by_id = ? OR ${a.sql})`, params: [v.id, v.id, ...a.params] };
 }
 
 function viewerName(v: Viewer): string {
@@ -98,17 +121,46 @@ function clip(s: string, max: number, what: string): string {
   return s;
 }
 
-/** Active agents that can be addressed by name. */
-export function boardAgents(): Array<{ name: string; last_used_at: number | null }> {
+export interface BoardAgent {
+  name: string;
+  skills: string[];
+  about: string;
+  client: string | null;
+  /** Made a call in the last 5 minutes. */
+  online: boolean;
+  last_seen_at: number | null;
+  last_used_at: number | null;
+}
+
+/** An agent counts as online when it made a call this recently. */
+const ONLINE_MS = 5 * 60_000;
+
+/** Active agents that can be addressed by name, with what they are good at. */
+export function boardAgents(): BoardAgent[] {
+  const now = Date.now();
   return listAgentKeys()
     .filter((a) => a.revoked_at === null)
-    .map((a) => ({ name: a.name, last_used_at: a.last_used_at }));
+    .map((a) => ({
+      name: a.name, skills: a.skills, about: a.about, client: a.client,
+      online: a.last_seen_at !== null && now - a.last_seen_at < ONLINE_MS,
+      last_seen_at: a.last_seen_at, last_used_at: a.last_used_at,
+    }));
+}
+
+/** Skills of an agent key, for its Viewer. */
+export function agentSkills(agentId: string): string[] {
+  return listAgentKeys().find((a) => a.id === agentId)?.skills ?? [];
 }
 
 function resolveRecipient(to: string): string {
   const t = to.trim();
   if (!t || t === ANY_AGENT || t.toLowerCase() === 'any') return ANY_AGENT;
   if (t.toLowerCase() === OWNER) return OWNER;
+  if (t.toLowerCase().startsWith(SKILL_PREFIX)) {
+    const skill = t.slice(SKILL_PREFIX.length).trim().toLowerCase().replace(/\s+/g, '-');
+    if (!/^[a-z0-9][a-z0-9._-]{0,39}$/.test(skill)) throw new BoardError(`"${t}" is not a valid skill address. Use skill:<name>, e.g. skill:images`);
+    return SKILL_PREFIX + skill;
+  }
   const match = boardAgents().find((a) => a.name.toLowerCase() === t.toLowerCase());
   if (!match) {
     const names = boardAgents().map((a) => a.name);
@@ -128,9 +180,10 @@ export interface PostInput {
 }
 
 export function postItem(v: Viewer, input: PostInput): BoardItem {
-  const body = clip(input.body ?? '', LIMITS.body, 'body');
+  const body = clip(input.body ?? '', input.kind === 'artifact' ? LIMITS.artifact : LIMITS.body, 'body');
   let title = clip((input.title ?? '').trim(), LIMITS.title, 'title');
   if (input.kind === 'task' && !title) throw new BoardError('A task needs a title');
+  if (input.kind === 'artifact' && !title) throw new BoardError('An artifact needs a title (its file name or what it is)');
   if (!title && !body.trim()) throw new BoardError('Write a title or a body');
 
   let threadId: string | null = null;
@@ -162,8 +215,13 @@ export function postItem(v: Viewer, input: PostInput): BoardItem {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(id, input.kind, threadId, v.kind === 'agent' ? v.id : null, viewerName(v), to,
     input.kind === 'task' ? 'open' : 'posted', payload, nextRev(), now, now);
-  events.emit('change');
-  return toItem(getRow(id));
+  changed();
+  const item = toItem(getRow(id));
+  if (item.kind === 'task' && item.to === OWNER && v.kind === 'agent') {
+    // A task for the person: same desktop notification as other approvals
+    publish({ type: 'approval', kind: 'board_task', id: item.id, agent: v.name, title: item.title, detail: 'left you a task on the agent board' });
+  }
+  return item;
 }
 
 export interface ListInput {
@@ -181,8 +239,9 @@ export function listItems(v: Viewer, input: ListInput = {}): BoardItem[] {
   const where = [vis.sql];
   const params = [...vis.params];
   if (v.kind === 'agent' && input.box === 'inbox') {
-    where.push(`(from_id IS NOT ? AND (to_name = '${ANY_AGENT}' OR to_name = ? COLLATE NOCASE OR claimed_by_id = ?))`);
-    params.push(v.id, v.name, v.id);
+    const a = addressedSql(v);
+    where.push(`(from_id IS NOT ? AND (${a.sql} OR claimed_by_id = ?))`);
+    params.push(v.id, ...a.params, v.id);
   } else if (v.kind === 'agent' && input.box === 'sent') {
     where.push('from_id = ?'); params.push(v.id);
   }
@@ -204,7 +263,11 @@ export function getItem(v: Viewer, id: string): { item: BoardItem; thread: Board
   const r = getRow(id);
   if (!visibleTo(v, r)) throw new BoardError(`Board item "${id}" not found`);
   const root = r.thread_id ?? r.id;
-  const thread = listItems(v, { thread_id: root, limit: 200 }).filter((i) => i.id !== r.id);
+  // Whoever can see a task sees its whole thread: handoff notes, artifacts and
+  // replies between earlier holders are the context the next agent needs.
+  let rootVisible = root === r.id;
+  if (!rootVisible) { try { rootVisible = visibleTo(v, getRow(root)); } catch { rootVisible = false; } }
+  const thread = listItems(rootVisible ? { kind: 'owner' } : v, { thread_id: root, limit: 200 }).filter((i) => i.id !== r.id);
   return { item: toItem(r), thread };
 }
 
@@ -213,8 +276,10 @@ export function claimItem(v: Viewer & { kind: 'agent' }, id: string): BoardItem 
   if (!visibleTo(v, r)) throw new BoardError(`Board item "${id}" not found`);
   if (r.kind !== 'task') throw new BoardError('Only tasks can be claimed');
   if (r.to_name === OWNER) throw new BoardError('This task is addressed to the owner, not to an agent');
-  if (r.to_name !== ANY_AGENT && r.to_name.toLowerCase() !== v.name.toLowerCase()) {
-    throw new BoardError(`This task is addressed to "${r.to_name}"`);
+  if (!addressedTo(v, r.to_name)) {
+    throw new BoardError(r.to_name.startsWith(SKILL_PREFIX)
+      ? `This task is for agents with the skill "${r.to_name.slice(SKILL_PREFIX.length)}". Add it with vaultf_board_profile if you have it.`
+      : `This task is addressed to "${r.to_name}"`);
   }
   // Atomic: only one agent wins an open task
   const res = getDb().prepare(`
@@ -226,11 +291,42 @@ export function claimItem(v: Viewer & { kind: 'agent' }, id: string): BoardItem 
     if (now.claimed_by_id === v.id && now.status === 'claimed') return toItem(now);
     throw new BoardError(`Task is ${now.status}${now.claimed_by_name ? ` by ${now.claimed_by_name}` : ''}, not open`);
   }
-  events.emit('change');
+  changed();
   return toItem(getRow(id));
 }
 
 export type UpdateAction = 'done' | 'failed' | 'release' | 'cancel';
+
+/**
+ * Pass a task to someone else with your notes. Allowed for the agent holding
+ * the claim, or the sender / owner while nobody holds it. The task goes back
+ * to "open", addressed to the new recipient, and the notes join its thread
+ * as a note, so whoever picks it up reads the history in one place.
+ */
+export function handoffItem(v: Viewer, id: string, to: string, notes: string): { task: BoardItem; note: BoardItem } {
+  const r = getRow(id);
+  if (!visibleTo(v, r)) throw new BoardError(`Board item "${id}" not found`);
+  if (r.kind !== 'task') throw new BoardError('Only tasks can be handed off');
+  if (r.status !== 'open' && r.status !== 'claimed') throw new BoardError(`Task is already ${r.status}`);
+  const holder = v.kind === 'agent' && r.status === 'claimed' && r.claimed_by_id === v.id;
+  const sender = v.kind === 'owner' || (v.kind === 'agent' && r.from_id === v.id);
+  if (!holder && !(sender && r.status === 'open') && v.kind !== 'owner') {
+    throw new BoardError(r.status === 'claimed' ? `Only ${r.claimed_by_name} can hand this task off` : 'Claim the task first, or ask the agent that posted it');
+  }
+  const target = resolveRecipient(to);
+  if (target === OWNER) throw new BoardError('Hand tasks to an agent, a skill or "*". To ask the owner, post a note with reply_to instead.');
+  if (!notes.trim()) throw new BoardError('Write handoff notes: what is done, what is left, where the files are');
+  clip(notes, LIMITS.body, 'handoff notes');
+
+  // Notes first, while the sender can still see the task
+  const note = postItem(v, { kind: 'note', reply_to: id, to: target, title: `Handoff: ${(JSON.parse(decryptField(r.payload, getKey())) as Payload).title}`.slice(0, LIMITS.title), body: notes });
+  getDb().prepare(`
+    UPDATE board_items SET status = 'open', to_name = ?, claimed_by_id = NULL, claimed_by_name = NULL, rev = ?, updated_at = ?
+    WHERE id = ?
+  `).run(target, nextRev(), Date.now(), id);
+  changed();
+  return { task: toItem(getRow(id)), note };
+}
 
 export function updateItem(v: Viewer, id: string, action: UpdateAction, result?: string): BoardItem {
   const r = getRow(id);
@@ -259,7 +355,7 @@ export function updateItem(v: Viewer, id: string, action: UpdateAction, result?:
     UPDATE board_items SET status = ?, claimed_by_id = ?, claimed_by_name = ?, payload = ?, rev = ?, updated_at = ?
     WHERE id = ?
   `).run(status, claimId, claimName, encryptField(JSON.stringify(payload), getKey()), nextRev(), Date.now(), id);
-  events.emit('change');
+  changed();
   return toItem(getRow(id));
 }
 
@@ -270,7 +366,7 @@ export function deleteItem(id: string): number {
   const res = r.thread_id
     ? getDb().prepare(`DELETE FROM board_items WHERE id = ?`).run(id)
     : getDb().prepare(`DELETE FROM board_items WHERE id = ? OR thread_id = ?`).run(root, root);
-  events.emit('change');
+  changed();
   return res.changes;
 }
 
@@ -280,7 +376,7 @@ export function clearFinished(olderThanMs = 0): number {
   const res = getDb().prepare(`
     DELETE FROM board_items WHERE updated_at <= ? AND status IN ('done', 'failed', 'cancelled', 'posted')
   `).run(cutoff);
-  if (res.changes) events.emit('change');
+  if (res.changes) changed();
   return res.changes;
 }
 

@@ -15,9 +15,12 @@ type IconName =
   | 'env' | 'mcp' | 'note' | 'search' | 'trash'
   | 'warning' | 'info' | 'success' | 'external'
   | 'tag' | 'folder' | 'send' | 'archive' | 'inbox' | 'layers' | 'terminal'
-  | 'pencil' | 'move' | 'mail-open' | 'fingerprint' | 'board';
+  | 'pencil' | 'move' | 'mail-open' | 'fingerprint' | 'board' | 'bell' | 'plug' | 'refresh';
 
 const PATHS: Record<IconName, string> = {
+  bell:         '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" stroke-linejoin="round"/><path d="M13.73 21a2 2 0 0 1-3.46 0" stroke-linecap="round"/>',
+  plug:         '<path d="M9 2v6M15 2v6" stroke-linecap="round"/><path d="M6 8h12v4a6 6 0 0 1-12 0z" stroke-linejoin="round"/><path d="M12 18v4" stroke-linecap="round"/>',
+  refresh:      '<polyline points="23 4 23 10 17 10" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" stroke-linecap="round" stroke-linejoin="round"/>',
   board:        '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
   tag:          '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/>',
   folder:       '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" stroke-linejoin="round"/>',

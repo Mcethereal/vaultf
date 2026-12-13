@@ -45,6 +45,6 @@ Write-Host "[OK] Scheduled task '$TaskName' registered for $user (runs at logon)
 
 if (-not $NoStart) {
   Start-ScheduledTask -TaskName $TaskName
-  Write-Host "[OK] Started. The server comes up on http://127.0.0.1:4737 in a few seconds."
+  Write-Host "[OK] Started. VaultF comes up on http://127.0.0.1:4737 (UI, API and MCP) in a few seconds."
 }
 Write-Host '     The vault still starts locked: unlock it once in the UI before agents can read secrets.'

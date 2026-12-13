@@ -11,6 +11,7 @@ const ACTION_COLORS: Record<AuditAction, string> = {
   mail_denied: 'var(--danger)',
   api_request: 'var(--warn)', api_denied: 'var(--danger)', api_grant: 'var(--accent)',
   board_post: 'var(--accent)', board_claim: 'var(--success)', board_update: 'var(--muted)',
+  agent_connect: 'var(--success)', agent_update: 'var(--accent)',
 };
 
 export async function renderAudit(root: HTMLElement, profileId: string | null) {

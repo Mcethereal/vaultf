@@ -7,7 +7,7 @@ import { requireUiAuth } from '../server/middleware.js';
 import { writeAudit } from '../server/audit.js';
 import { redactText } from '../shared/redact.js';
 import {
-  BoardError, boardAgents, clearFinished, currentRev, deleteItem, getItem, listItems, postItem, updateItem, waitForItems,
+  BoardError, boardAgents, clearFinished, currentRev, deleteItem, getItem, handoffItem, listItems, postItem, updateItem, waitForItems,
 } from './store.js';
 import type { BoardKind, BoardStatus, Viewer } from './types.js';
 
@@ -24,7 +24,7 @@ function wrap(fn: (req: Request, res: Response) => Promise<void>) {
   };
 }
 
-const KINDS = new Set(['task', 'note']);
+const KINDS = new Set(['task', 'note', 'artifact']);
 const STATUSES = new Set(['active', 'open', 'claimed', 'done', 'failed', 'cancelled', 'posted']);
 
 export function registerBoardRoutes(r: Router): void {
@@ -51,7 +51,7 @@ export function registerBoardRoutes(r: Router): void {
 
   r.post('/api/board', requireUiAuth, wrap(async (req, res) => {
     const b = req.body as { kind?: string; to?: string; title?: string; body?: string; reply_to?: string };
-    if (b.kind !== 'task' && b.kind !== 'note') throw new BoardError('kind must be "task" or "note"');
+    if (b.kind !== 'task' && b.kind !== 'note' && b.kind !== 'artifact') throw new BoardError('kind must be "task", "note" or "artifact"');
     const item = postItem(OWNER, {
       kind: b.kind, body: String(b.body ?? ''),
       ...(b.to ? { to: String(b.to) } : {}),
@@ -66,6 +66,13 @@ export function registerBoardRoutes(r: Router): void {
     const item = updateItem(OWNER, String(req.params['id']), 'cancel');
     await writeAudit({ profile_id: null, item_id: item.id, item_label: 'board: cancel', action: 'board_update', caller: 'ui', ip: req.callerIp });
     ok(res, item);
+  }));
+
+  r.post('/api/board/:id/handoff', requireUiAuth, wrap(async (req, res) => {
+    const b = req.body as { to?: string; notes?: string };
+    const { task } = handoffItem(OWNER, String(req.params['id']), String(b.to ?? ''), String(b.notes ?? ''));
+    await writeAudit({ profile_id: null, item_id: task.id, item_label: `board: handoff -> ${task.to}`, action: 'board_update', caller: 'ui', ip: req.callerIp });
+    ok(res, task);
   }));
 
   r.delete('/api/board/:id', requireUiAuth, wrap(async (req, res) => {
