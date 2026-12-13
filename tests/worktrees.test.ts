@@ -9,8 +9,9 @@ import { join } from 'node:path';
 
 const rawBase = `${process.env['TEMP'] ?? '/tmp'}/vaultf-test-wt-${randomBytes(4).toString('hex')}`;
 mkdirSync(rawBase, { recursive: true });
-// git reports real paths: on macOS /tmp is a link to /private/tmp
-const base = realpathSync(rawBase);
+// git reports real paths: on macOS /tmp is a link to /private/tmp, and
+// Windows TEMP can be a short 8.3 name (RUNNER~1)
+const base = realpathSync.native(rawBase);
 const tmpDir = join(base, 'data');
 process.env['VAULT_DATA_DIR'] = tmpDir;
 process.env['AUTO_LOCK_MINUTES'] = '60';
