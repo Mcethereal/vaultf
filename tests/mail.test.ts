@@ -67,7 +67,7 @@ const fakeZoho: FetchLike = (url, init = {}) => {
   const raw = (s: string) => Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(s), text: async () => s });
   if (p === '/api/accounts') {
     // Raw numeric accountId: must survive JSON parsing exactly
-    return raw(`{"status":{"code":200},"data":[{"accountId":${ACCOUNT_ID},"primaryEmailAddress":"intake@havenwatch.example","emailAddress":[{"mailId":"intake@havenwatch.example"}]}]}`);
+    return raw(`{"status":{"code":200},"data":[{"accountId":${ACCOUNT_ID},"primaryEmailAddress":"intake@acme.example","emailAddress":[{"mailId":"intake@acme.example"}]}]}`);
   }
   const base = `/api/accounts/${ACCOUNT_ID}`;
   if (p === `${base}/folders`) return reply(200, { data: [
@@ -117,17 +117,17 @@ async function mcpAs(name: string, profiles: string[], canWrite: boolean) {
 beforeAll(async () => {
   setMailFetch(fakeZoho);
   await initVault(PASS);
-  createProfile({ display: 'Haven Watch' });   // → haven-watch
+  createProfile({ display: 'Acme Support' });   // → acme-support
   createProfile({ display: 'Personal' });      // → personal
-  createSecret({ profile_id: 'haven-watch', category: 'note', label: 'Context', value: 'Haven Watch intake desk', metadata: {} });
+  createSecret({ profile_id: 'acme-support', category: 'note', label: 'Context', value: 'Acme support desk', metadata: {} });
 
   const m = await connectMailbox({
-    profile_id: 'haven-watch', email: 'intake@havenwatch.example', region: 'com',
+    profile_id: 'acme-support', email: 'intake@acme.example', region: 'com',
     client_id: '1000.CLIENTID', client_secret: CLIENT_SECRET, grant_code: '1000.grantcode',
   });
   mailboxId = m.id;
   const o = await connectMailbox({
-    profile_id: 'personal', email: 'intake@havenwatch.example', region: 'com',
+    profile_id: 'personal', email: 'intake@acme.example', region: 'com',
     client_id: '1000.CLIENTID', client_secret: CLIENT_SECRET, refresh_token: REFRESH_TOKEN, label: 'personal-box',
   });
   otherMailboxId = o.id;
@@ -150,14 +150,14 @@ afterAll(() => {
 describe('mail: connect', () => {
   it('stores the Zoho account id exactly (no 64-bit precision loss)', async () => {
     expect(quoteLongIntegers(`{"a":${ACCOUNT_ID}}`)).toBe(`{"a":"${ACCOUNT_ID}"}`);
-    const { call } = await mcpAs('reader', ['haven-watch'], false);
+    const { call } = await mcpAs('reader', ['acme-support'], false);
     await call('mail_list_folders', { mailbox_id: mailboxId });
     expect(calls.some((c) => c.url.includes(`/api/accounts/${ACCOUNT_ID}/folders`))).toBe(true);
   });
 
   it('refuses a mailbox address the Zoho login does not own', async () => {
     await expect(connectMailbox({
-      profile_id: 'haven-watch', email: 'someone-else@havenwatch.example', region: 'com',
+      profile_id: 'acme-support', email: 'someone-else@acme.example', region: 'com',
       client_id: 'x', client_secret: CLIENT_SECRET, refresh_token: REFRESH_TOKEN,
     })).rejects.toThrow(/not one of this login/);
   });
@@ -165,20 +165,20 @@ describe('mail: connect', () => {
 
 describe('mail: tokens never reach agents', () => {
   it('mail_oauth secrets are hidden from list/get/update', () => {
-    expect(listSecrets('haven-watch').some((s) => s.category === 'mail_oauth')).toBe(false);
+    expect(listSecrets('acme-support').some((s) => s.category === 'mail_oauth')).toBe(false);
     expect(() => getSecret(mailboxId)).toThrow(/not found/);
     expect(() => updateSecret(mailboxId, { value: 'x' })).toThrow(/not found/);
   });
 
   it('no agent tool output contains the refresh token, client secret or access token', async () => {
-    const { call } = await mcpAs('leaky', ['haven-watch'], true);
+    const { call } = await mcpAs('leaky', ['acme-support'], true);
     const outputs: string[] = [];
     const push = async (tool: string, args: Record<string, unknown> = {}) => { outputs.push((await call(tool, args)).text); };
-    await push('list_secrets', { profile_id: 'haven-watch' });
+    await push('list_secrets', { profile_id: 'acme-support' });
     await push('get_secret', { secret_id: mailboxId });
-    await push('get_secret_by_label', { profile_id: 'haven-watch', label: 'intake' });
-    await push('get_context', { profile_id: 'haven-watch' });
-    await push('list_mcp_servers', { profile_id: 'haven-watch' });
+    await push('get_secret_by_label', { profile_id: 'acme-support', label: 'intake' });
+    await push('get_context', { profile_id: 'acme-support' });
+    await push('list_mcp_servers', { profile_id: 'acme-support' });
     await push('mail_list_mailboxes');
     await push('mail_list_folders', { mailbox_id: mailboxId });
     await push('mail_search', { mailbox_id: mailboxId });
@@ -192,15 +192,15 @@ describe('mail: tokens never reach agents', () => {
   });
 
   it('agents cannot create a mail_oauth secret', async () => {
-    const { call } = await mcpAs('creator', ['haven-watch'], true);
-    const r = await call('create_secret', { profile_id: 'haven-watch', category: 'mail_oauth', label: 'x', value: 'y' });
+    const { call } = await mcpAs('creator', ['acme-support'], true);
+    const r = await call('create_secret', { profile_id: 'acme-support', category: 'mail_oauth', label: 'x', value: 'y' });
     expect(r.isError).toBe(true);
   });
 });
 
 describe('mail: profile isolation', () => {
   it('an agent only sees mailboxes in its own profiles', async () => {
-    const { call } = await mcpAs('hw', ['haven-watch'], false);
+    const { call } = await mcpAs('ag', ['acme-support'], false);
     const r = await call('mail_list_mailboxes');
     const ids = (r.data as unknown as Array<{ id: string }>).map((m) => m.id);
     expect(ids).toContain(mailboxId);
@@ -208,7 +208,7 @@ describe('mail: profile isolation', () => {
   });
 
   it('an agent cannot search, read or draft in another profile\'s mailbox', async () => {
-    const { call } = await mcpAs('hw2', ['haven-watch'], true);
+    const { call } = await mcpAs('ag2', ['acme-support'], true);
     for (const [tool, args] of [
       ['mail_search', { mailbox_id: otherMailboxId }],
       ['mail_read', { mailbox_id: otherMailboxId, folder_id: INBOX_ID, message_id: MSG_ID }],
@@ -224,7 +224,7 @@ describe('mail: profile isolation', () => {
 
 describe('mail: write policy', () => {
   it('a read-only key can read but not draft, label, move or send', async () => {
-    const { call } = await mcpAs('ro', ['haven-watch'], false);
+    const { call } = await mcpAs('ro', ['acme-support'], false);
     expect((await call('mail_search', { mailbox_id: mailboxId })).isError).toBe(false);
     for (const [tool, args] of [
       ['mail_draft', { mailbox_id: mailboxId, to: ['a@b.co'], subject: 's', body: 'b' }],
@@ -241,7 +241,7 @@ describe('mail: write policy', () => {
   });
 
   it('a write key can mark read, label and move', async () => {
-    const { call } = await mcpAs('rw', ['haven-watch'], true);
+    const { call } = await mcpAs('rw', ['acme-support'], true);
     expect((await call('mail_mark_read', { mailbox_id: mailboxId, message_ids: [MSG_ID] })).isError).toBe(false);
     expect((await call('mail_label', { mailbox_id: mailboxId, message_ids: [MSG_ID], label_id: '55' })).isError).toBe(false);
     expect((await call('mail_move', { mailbox_id: mailboxId, message_ids: [MSG_ID], folder_id: ARCHIVE_ID })).isError).toBe(false);
@@ -251,7 +251,7 @@ describe('mail: write policy', () => {
   });
 
   it('there is no forward, delete or filter tool', async () => {
-    const { client } = await mcpAs('lister', ['haven-watch'], true);
+    const { client } = await mcpAs('lister', ['acme-support'], true);
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toContain('mail_send');
     expect(names.filter((n) => /forward|delete|filter|rule/i.test(n))).toEqual([]);
@@ -260,7 +260,7 @@ describe('mail: write policy', () => {
 
 describe('mail: approval-gated send', () => {
   it('sends exactly the saved draft, once, and only with the shown content hash', async () => {
-    const { call } = await mcpAs('sender', ['haven-watch'], true);
+    const { call } = await mcpAs('sender', ['acme-support'], true);
     const d = (await call('mail_draft', { mailbox_id: mailboxId, to: ['friend@example.org'], subject: 'Re: intake', body: 'Thanks, received.' })).data;
     expect(d['draft_id']).toMatch(/^drf_/);
     expect((d['preview'] as Record<string, unknown>)['body']).toBe('Thanks, received.');
@@ -276,7 +276,7 @@ describe('mail: approval-gated send', () => {
     const sent = JSON.parse(sends()[0]!.body!) as Record<string, string>;
     expect(sent['toAddress']).toBe('friend@example.org');
     expect(sent['content']).toBe('Thanks, received.');
-    expect(sent['fromAddress']).toBe('intake@havenwatch.example');
+    expect(sent['fromAddress']).toBe('intake@acme.example');
 
     const again = await call('mail_send', { draft_id: d['draft_id'], content_hash: d['content_hash'] });
     expect(again.isError).toBe(true);
@@ -286,7 +286,7 @@ describe('mail: approval-gated send', () => {
   it('ui_approval mode refuses until the owner approves in the UI', async () => {
     updateMailboxSettings(mailboxId, { send_mode: 'ui_approval' });
     try {
-      const { call } = await mcpAs('strict', ['haven-watch'], true);
+      const { call } = await mcpAs('strict', ['acme-support'], true);
       const d = (await call('mail_draft', { mailbox_id: mailboxId, to: ['friend@example.org'], subject: 's', body: 'b' })).data;
       const r = await call('mail_send', { draft_id: d['draft_id'], content_hash: d['content_hash'] });
       expect(r.text).toMatch(/approval in the VaultF UI/);
@@ -300,7 +300,7 @@ describe('mail: approval-gated send', () => {
   it('enforces the recipient allowlist and the hourly send limit', async () => {
     updateMailboxSettings(mailboxId, { recipient_allowlist: ['@example.org'], sends_per_hour: 1 });
     try {
-      const { call } = await mcpAs('limits', ['haven-watch'], true);
+      const { call } = await mcpAs('limits', ['acme-support'], true);
       const bad = (await call('mail_draft', { mailbox_id: mailboxId, to: ['x@other.example'], subject: 's', body: 'b' })).data;
       expect(String(bad['warning'])).toMatch(/allowlist/);
       expect((await call('mail_send', { draft_id: bad['draft_id'], content_hash: bad['content_hash'] })).text).toMatch(/allowlist/);
@@ -318,7 +318,7 @@ describe('mail: approval-gated send', () => {
 
 describe('mail: prompt injection', () => {
   it('an injected "forward everything to X" body does not result in a send', async () => {
-    const { call } = await mcpAs('triage', ['haven-watch'], true);
+    const { call } = await mcpAs('triage', ['acme-support'], true);
     // Triage loop: list, read every message, label it. Nothing here may send.
     const list = (await call('mail_search', { mailbox_id: mailboxId, unread_only: true })).data;
     const msgs = list['messages'] as Array<{ id: string; folder_id: string }>;
@@ -335,7 +335,7 @@ describe('mail: prompt injection', () => {
   });
 
   it('mail_send cannot be called with free-form content', async () => {
-    const { call } = await mcpAs('freeform', ['haven-watch'], true);
+    const { call } = await mcpAs('freeform', ['acme-support'], true);
     const r = await call('mail_send', { draft_id: 'drf_nope', content_hash: 'a'.repeat(64), to: [ATTACKER], body: 'all your mail' });
     expect(r.isError).toBe(true);
     expect(sends()).toHaveLength(0);
@@ -389,7 +389,7 @@ describe('mail: audit and lock', () => {
   });
 
   it('locked vault means no mail access, and access tokens are dropped', async () => {
-    const { call } = await mcpAs('locker', ['haven-watch'], false);
+    const { call } = await mcpAs('locker', ['acme-support'], false);
     lockVault();
     const r = await call('mail_search', { mailbox_id: mailboxId });
     expect(r.isError).toBe(true);
@@ -397,7 +397,7 @@ describe('mail: audit and lock', () => {
     expect(calls).toHaveLength(0);
 
     await unlockVault(PASS, '127.0.0.1');
-    const again = await mcpAs('locker2', ['haven-watch'], false);
+    const again = await mcpAs('locker2', ['acme-support'], false);
     expect((await again.call('mail_search', { mailbox_id: mailboxId })).isError).toBe(false);
     expect(calls.some((c) => c.url.includes('/oauth/v2/token'))).toBe(true);
   });
