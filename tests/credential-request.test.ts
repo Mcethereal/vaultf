@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { rmSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { createServer, type Server, type IncomingMessage } from 'node:http';
+import { resolve } from 'node:path';
 
 const tmpDir = `${process.env['TEMP'] ?? '/tmp'}/vaultf-test-proxy-${randomBytes(4).toString('hex')}`;
 const outDir = `${tmpDir}-out`;
@@ -312,7 +313,8 @@ describe('credential_request', () => {
     expect(String(r.data['body'])).toContain('<image #1 returned separately>');
     expect(String(r.data['body'])).not.toContain(PNG_B64);
     const images = r.data['images'] as Array<{ path: string; bytes: number }>;
-    expect(images[0]!.path.startsWith(outDir)).toBe(true);
+    // join() gives backslashes on Windows, so compare resolved paths
+    expect(resolve(images[0]!.path).startsWith(resolve(outDir))).toBe(true);
     expect(images[0]!.path).toMatch(/net-metering-hero-.*\.png$/);
     expect(readFileSync(images[0]!.path).toString('base64')).toBe(PNG_B64);
   });
