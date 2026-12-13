@@ -7,6 +7,9 @@ import { writeAudit } from '../server/audit.js';
 import { redactText } from '../shared/redact.js';
 import { WorkError, createProject, deleteProject, listProjects, setProjectLead } from './projects.js';
 import { leadOverview } from './lead.js';
+import { getAuditLog } from '../server/audit.js';
+import { listAgentKeys } from '../server/auth.js';
+import { projectTasks } from '../board/store.js';
 import { reviewItem, assignItem, BoardError } from '../board/store.js';
 import { breakLock, listLocks } from './locks.js';
 import { listWorktreeRecords, removeWorktree, worktreeState } from './worktrees.js';
@@ -37,6 +40,28 @@ export function registerWorkRoutes(r: Router): void {
     const p = setProjectLead(id, agentId || null);
     await writeAudit({ profile_id: null, item_id: p.id, item_label: `project: lead of ${p.id} ${agentId ? 'set' : 'removed'}`, action: 'project_update', caller: 'ui', ip: req.callerIp });
     ok(res, p);
+  }));
+
+  /** Everything the dashboard shows for one project, in one call. */
+  r.get('/api/dashboard', requireUiAuth, wrap(async (req, res) => {
+    const project = String(req.query['project'] ?? 'default');
+    const ov = leadOverview(project);
+    const tasks = projectTasks(project);
+    const title = new Map(tasks.map((t) => [t.id, { title: t.title, status: t.status }]));
+    const worktrees = await Promise.all(listWorktreeRecords({ project }).map(worktreeState));
+    const WORK = /^(board_|lock_|memory_|worktree_|project_|hub_)/;
+    const activity = getAuditLog({ limit: 200 }).entries.filter((e) => WORK.test(e.action)).slice(0, 40)
+      .map((e) => ({ ts: e.ts, action: e.action, caller: e.caller, label: e.item_label }));
+    const blockers = Object.fromEntries(ov.tasks.blocked.flatMap((t) => (t.blocked_by ?? []).map((id) => [id, title.get(id) ?? { title: '(deleted task)', status: 'unknown' }])));
+    ok(res, {
+      projects: listProjects(),
+      agents_all: listAgentKeys().filter((a) => !a.revoked_at).map((a) => ({ id: a.id, name: a.name })),
+      overview: ov,
+      blockers,
+      worktrees,
+      memory: { state: currentState(project), entries: listEntries(project, { limit: 12 }) },
+      activity,
+    });
   }));
 
   r.get('/api/projects/:id/overview', requireUiAuth, wrap(async (req, res) => {
