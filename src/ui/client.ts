@@ -141,7 +141,8 @@ export const deleteApiGrant = (id: string) => req<{ deleted: boolean }>('DELETE'
 
 // ─── Agent board ─────────────────────────────────────────────────────────────
 
-export interface BoardSnapshot { rev: number; items: BoardItem[]; agents: Array<{ name: string; last_used_at: number | null }> }
+export interface BoardAgent { name: string; skills: string[]; about: string; client: string | null; online: boolean; last_seen_at: number | null; last_used_at: number | null }
+export interface BoardSnapshot { rev: number; items: BoardItem[]; agents: BoardAgent[] }
 
 /** With since_rev and wait, the server holds the request until something changes (long poll). */
 export const getBoard = (opts: { since_rev?: number; wait?: number } = {}) => {
@@ -152,8 +153,77 @@ export const getBoard = (opts: { since_rev?: number; wait?: number } = {}) => {
   return req<BoardSnapshot>('GET', `/board${qs ? `?${qs}` : ''}`);
 };
 export const getBoardItem = (id: string) => req<{ item: BoardItem; thread: BoardItem[] }>('GET', `/board/${encodeURIComponent(id)}`);
-export const postBoard = (input: { kind: 'task' | 'note'; to: string; title?: string; body: string; reply_to?: string }) =>
+export const postBoard = (input: { kind: 'task' | 'note' | 'artifact'; to: string; title?: string; body: string; reply_to?: string }) =>
   req<BoardItem>('POST', '/board', input);
 export const cancelBoardItem = (id: string) => req<BoardItem>('POST', `/board/${encodeURIComponent(id)}/cancel`);
 export const deleteBoardItem = (id: string) => req<{ deleted: number }>('DELETE', `/board/${encodeURIComponent(id)}`);
 export const clearBoardFinished = () => req<{ deleted: number }>('POST', '/board/clear-finished');
+export const handoffBoardItem = (id: string, to: string, notes: string) =>
+  req<BoardItem>('POST', `/board/${encodeURIComponent(id)}/handoff`, { to, notes });
+
+// ─── Approvals, live events, Connect wizard ─────────────────────────────────
+
+export interface PendingApproval {
+  kind: 'api_grant' | 'mail_draft' | 'board_task';
+  id: string; agent: string; title: string; detail: string; created_at: number;
+  draft?: { from: string; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; format: string };
+}
+export const listApprovals = () => req<{ items: PendingApproval[]; desktop_notifications: boolean }>('GET', '/approvals');
+
+export type LiveEvent =
+  | { type: 'hello'; approvals: number; desktop_notifications: boolean }
+  | { type: 'audit'; action: string; caller: string; label: string | null; profile_id: string | null }
+  | { type: 'board'; rev: number }
+  | { type: 'agents' }
+  | { type: 'approval'; kind: PendingApproval['kind']; id: string; agent: string; title: string; detail: string }
+  | { type: 'approvals'; count: number }
+  | { type: 'lock' };
+
+/**
+ * Opens the server-sent event stream with fetch (not EventSource) so the
+ * owner token stays in the Authorization header, never in a URL.
+ * Resolves when the stream ends; rejects on HTTP errors.
+ */
+export async function streamEvents(onEvent: (e: LiveEvent) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`${BASE}/events`, {
+    headers: { Authorization: `Bearer ${_sessionToken ?? ''}`, Accept: 'text/event-stream' },
+    signal,
+  });
+  if (!res.ok || !res.body) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = ''; let data = '';
+      for (const line of chunk.split('\n')) {
+        if (line.startsWith('event: ')) ev = line.slice(7);
+        else if (line.startsWith('data: ')) data += line.slice(6);
+      }
+      if (!ev || !data) continue;
+      try { onEvent({ ...(JSON.parse(data) as object), type: ev } as LiveEvent); } catch { /* skip */ }
+    }
+  }
+}
+
+export type ClientId = 'claude-desktop' | 'claude-code' | 'antigravity';
+export interface ClientInfo { id: ClientId; name: string; detected: boolean; configured: boolean; where: string; running?: boolean }
+export const connectClients = () => req<{ clients: ClientInfo[]; platform: string }>('GET', '/connect/clients');
+export interface ConnectResult {
+  agent: { id: string; name: string };
+  client: ClientId;
+  files: string[];
+  backups: string[];
+  check: { ok: true; profiles: string[]; you: string | null } | { ok: false; message: string };
+  next_steps: string[];
+  claude_desktop_running?: boolean;
+}
+export const connectAgent = (d: { client: ClientId; name?: string; agent_id?: string; profiles: string[]; can_write: boolean }) =>
+  req<ConnectResult>('POST', '/connect', d);
+export const restartClaudeDesktop = () => req<{ ok: boolean; message: string }>('POST', '/connect/restart-claude-desktop');
+export const updateAgent = (id: string, d: { skills?: string[]; about?: string }) => req<AgentKey>('PUT', `/agents/${encodeURIComponent(id)}`, d);

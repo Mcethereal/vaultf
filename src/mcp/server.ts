@@ -25,6 +25,7 @@ import { registerMailTools } from '../mail/mcp-tools.js';
 import { isMailEnabled } from '../mail/http.js';
 import { registerProxyTools } from '../proxy/mcp-tools.js';
 import { registerBoardTools, isBoardEnabled } from '../board/mcp-tools.js';
+import { BOARD_HOW_TO } from '../board/guide.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
@@ -81,6 +82,7 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
       'VaultF is the owner\'s local credential vault. Call authenticate first and pass its scoped_token to every other tool.',
       'When the owner mentions "the VaultF board", "the agent board" or tasks from another agent (Antigravity, Claude...), use the vaultf_board_* tools',
       '(vaultf_board_list to see tasks, vaultf_board_claim, vaultf_board_update to report), not the board or task tools of other connectors such as Vercel.',
+      ...(isBoardEnabled() ? [BOARD_HOW_TO] : []),
     ].join(' '),
   });
 

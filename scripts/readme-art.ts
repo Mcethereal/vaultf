@@ -120,7 +120,7 @@ writeFileSync(resolve(root, 'src/ui/public/favicon.svg'), logo);
   <text x="40" y="76" ${FONT} font-size="14" fill="#9AA3C7">Everything runs on your machine. Locked vault = agents get nothing, whatever key they hold.</text>
 
   <!-- You -->
-  ${box(40, 118, 230, 92, 'You', 'Web UI on 127.0.0.1:4738')}
+  ${box(40, 118, 230, 92, 'You', 'Web UI on 127.0.0.1:4737')}
   ${box(40, 236, 230, 92, 'vaultf CLI', 'status · doctor · mcp-config')}
 
   <!-- Server -->

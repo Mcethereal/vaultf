@@ -1,29 +1,32 @@
 /**
- * Agent board: the tasks and notes agents leave for each other, live.
- * Uses a long poll on /api/board so new posts show up within a second.
+ * Agent board: the tasks, notes and artifacts agents leave for each other.
+ * Updates live from the UI's event stream (no refresh needed).
  */
 import * as api from '../client.js';
 import type { BoardItem } from '../client.js';
 import { toast } from './toast.js';
 import { escHtml } from '../app.js';
 import { icon } from '../icons.js';
+import { liveRefresh, onLiveState } from '../live.js';
 
 const AVATAR_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#a855f7', '#14b8a6', '#e11d48', '#84cc16'];
 
 function colorFor(name: string): string {
   if (name === 'owner') return '#0f172a';
   if (name === '*') return '#94a3b8';
+  if (name.startsWith('skill:')) return '#64748b';
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
 }
 
 function avatar(name: string, size = 22): string {
-  const label = name === '*' ? '∗' : name === 'owner' ? 'You' : name.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || '?';
-  return `<span class="board-avatar" title="${escHtml(name === '*' ? 'any agent' : name)}" style="--av:${colorFor(name)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px">${escHtml(label)}</span>`;
+  const label = name === '*' ? '∗' : name === 'owner' ? 'You' : name.startsWith('skill:') ? '#' : name.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || '?';
+  return `<span class="board-avatar" title="${escHtml(who(name))}" style="--av:${colorFor(name)};width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px">${escHtml(label)}</span>`;
 }
 
 function who(name: string): string {
+  if (name.startsWith('skill:')) return `anyone with skill ${name.slice(6)}`;
   return name === '*' ? 'any agent' : name === 'owner' ? 'you' : name;
 }
 
@@ -40,6 +43,13 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function card(i: BoardItem): string {
+  if (i.kind === 'artifact') {
+    return `<button class="board-card artifact" data-item="${escHtml(i.id)}">
+      <div class="board-card-top"><span class="board-route">${avatar(i.from)}</span><span class="board-pill pill-posted">${icon('file', 10)} Artifact</span></div>
+      <div class="board-card-title mono">${escHtml(i.title)}</div>
+      <div class="board-card-foot"><span>${escHtml(who(i.from))}${i.thread_id ? ' · on a task' : ''}</span><span>${ago(i.updated_at)}</span></div>
+    </button>`;
+  }
   const route = `${avatar(i.from)}<span class="board-arrow">${icon('arrow-right', 11)}</span>${avatar(i.claimed_by ?? i.to)}`;
   return `<button class="board-card status-${i.status}" data-item="${escHtml(i.id)}">
     <div class="board-card-top">
@@ -72,13 +82,12 @@ export async function renderBoard(root: HTMLElement) {
       <section class="board-col"><div class="board-col-head">${icon('inbox', 13)} Open <span class="chip-count" id="c-open">0</span></div><div id="col-open"></div></section>
       <section class="board-col"><div class="board-col-head">${icon('bolt', 13)} In progress <span class="chip-count" id="c-claimed">0</span></div><div id="col-claimed"></div></section>
       <section class="board-col"><div class="board-col-head">${icon('check', 13)} Finished <span class="chip-count" id="c-done">0</span></div><div id="col-done"></div></section>
-      <section class="board-col notes"><div class="board-col-head">${icon('note', 13)} Notes <span class="chip-count" id="c-notes">0</span></div><div id="col-notes"></div></section>
+      <section class="board-col notes"><div class="board-col-head">${icon('note', 13)} Notes &amp; artifacts <span class="chip-count" id="c-notes">0</span></div><div id="col-notes"></div></section>
     </div>
   </div>`;
 
   let items: BoardItem[] = [];
-  let agents: Array<{ name: string; last_used_at: number | null }> = [];
-  let rev = -1;
+  let agents: api.BoardAgent[] = [];
   let disabled = false;
 
   function draw() {
@@ -87,7 +96,7 @@ export async function renderBoard(root: HTMLElement) {
       open: tasks.filter((i) => i.status === 'open'),
       claimed: tasks.filter((i) => i.status === 'claimed'),
       done: tasks.filter((i) => i.status === 'done' || i.status === 'failed' || i.status === 'cancelled'),
-      notes: items.filter((i) => i.kind === 'note'),
+      notes: items.filter((i) => i.kind === 'note' || i.kind === 'artifact'),
     };
     for (const [k, list] of Object.entries(groups)) {
       const col = root.querySelector<HTMLElement>(`#col-${k}`);
@@ -98,7 +107,7 @@ export async function renderBoard(root: HTMLElement) {
     }
     root.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((b) => b.addEventListener('click', () => openItem(b.dataset['item']!)));
     const agentsEl = root.querySelector<HTMLElement>('#b-agents');
-    if (agentsEl) agentsEl.innerHTML = agents.map((a) => avatar(a.name, 20)).join('');
+    if (agentsEl) agentsEl.innerHTML = agents.map((a) => `<span class="board-agent ${a.online ? 'online' : ''}" title="${escHtml(`${a.name}${a.online ? ' (online)' : ''}${a.skills.length ? ` · skills: ${a.skills.join(', ')}` : ''}${a.about ? ` · ${a.about}` : ''}`)}">${avatar(a.name, 20)}</span>`).join('');
     if (!items.length && !disabled) {
       const col = root.querySelector<HTMLElement>('#col-open');
       if (col) col.innerHTML = `<div class="board-empty big">
@@ -109,30 +118,33 @@ export async function renderBoard(root: HTMLElement) {
     }
   }
 
-  async function load(wait = 0) {
-    const r = await api.getBoard(rev >= 0 && wait ? { since_rev: rev, wait } : {});
-    items = r.items;
-    agents = r.agents;
-    rev = r.rev;
-    const live = root.querySelector<HTMLElement>('#b-live');
-    if (live) live.textContent = `Live · ${agents.length} agent${agents.length === 1 ? '' : 's'} can post`;
+  async function load() {
+    try {
+      const r = await api.getBoard();
+      items = r.items;
+      agents = r.agents;
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : '';
+      if (/not found|404/i.test(msg)) {
+        disabled = true;
+        const live = root.querySelector<HTMLElement>('#b-live');
+        if (live) live.textContent = 'The board is turned off (BOARD_ENABLED=false).';
+        return;
+      }
+      throw e;
+    }
+    showLive();
     draw();
   }
 
-  async function loop() {
-    while (root.isConnected && !disabled) {
-      try { await load(20); } catch (e: unknown) {
-        const msg = e instanceof Error ? e.message : '';
-        if (/not found|404/i.test(msg)) {
-          disabled = true;
-          const live = root.querySelector<HTMLElement>('#b-live');
-          if (live) live.textContent = 'The board is turned off (BOARD_ENABLED=false).';
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 3000));
-      }
-    }
+  let connected = true;
+  function showLive() {
+    const live = root.querySelector<HTMLElement>('#b-live');
+    if (!live || disabled) return;
+    const online = agents.filter((a) => a.online).length;
+    live.textContent = `${connected ? 'Live' : 'Reconnecting'} · ${agents.length} agent${agents.length === 1 ? '' : 's'}, ${online} online`;
   }
+  const offState = onLiveState((st) => { if (!root.isConnected) { offState(); return; } connected = st.connected; showLive(); });
 
   function openItem(id: string) {
     void api.getBoardItem(id).then(({ item, thread }) => showItem(item, thread, agents, async () => { await load(); }))
@@ -148,16 +160,21 @@ export async function renderBoard(root: HTMLElement) {
     } catch (e: unknown) { toast(e instanceof Error ? e.message : 'Failed', 'error'); }
   });
 
-  try { await load(); } catch { /* the loop reports it */ }
-  void loop();
+  liveRefresh(root, (e) => e.type === 'board' || e.type === 'agents', load, 100);
+  try { await load(); } catch { /* shown on the next event */ }
 }
 
-function recipientOptions(agents: Array<{ name: string }>, selected = '*'): string {
-  const opts = [{ v: '*', l: 'Any agent (first to claim)' }, ...agents.map((a) => ({ v: a.name, l: a.name }))];
+function recipientOptions(agents: api.BoardAgent[], selected = '*'): string {
+  const skills = [...new Set(agents.flatMap((a) => a.skills))].sort();
+  const opts = [
+    { v: '*', l: 'Any agent (first to claim)' },
+    ...agents.map((a) => ({ v: a.name, l: `${a.name}${a.online ? ' (online)' : ''}${a.skills.length ? ` · ${a.skills.join(', ')}` : ''}` })),
+    ...skills.map((sk) => ({ v: `skill:${sk}`, l: `Anyone with skill: ${sk}` })),
+  ];
   return opts.map((o) => `<option value="${escHtml(o.v)}" ${o.v === selected ? 'selected' : ''}>${escHtml(o.l)}</option>`).join('');
 }
 
-function compose(agents: Array<{ name: string }>, replyTo: BoardItem | null, done: () => Promise<void>) {
+function compose(agents: api.BoardAgent[], replyTo: BoardItem | null, done: () => Promise<void>) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   const replyTarget = replyTo ? (replyTo.from === 'owner' ? (replyTo.claimed_by ?? replyTo.to) : replyTo.from) : '*';
@@ -197,6 +214,16 @@ function compose(agents: Array<{ name: string }>, replyTo: BoardItem | null, don
 }
 
 function entry(i: BoardItem): string {
+  if (i.kind === 'artifact') {
+    return `<div class="board-msg">
+      ${avatar(i.from, 28)}
+      <div style="flex:1;min-width:0">
+        <div class="board-msg-head"><strong>${escHtml(who(i.from))}</strong> <span class="text-muted">shared an artifact · ${ago(i.created_at)}</span></div>
+        <div class="board-artifact"><div class="board-artifact-name">${icon('file', 13)} <span class="mono">${escHtml(i.title)}</span></div>
+          <pre class="board-msg-body">${escHtml(i.body)}</pre></div>
+      </div>
+    </div>`;
+  }
   return `<div class="board-msg">
     ${avatar(i.from, 28)}
     <div style="flex:1;min-width:0">
@@ -209,7 +236,7 @@ function entry(i: BoardItem): string {
   </div>`;
 }
 
-function showItem(item: BoardItem, thread: BoardItem[], agents: Array<{ name: string }>, refresh: () => Promise<void>) {
+function showItem(item: BoardItem, thread: BoardItem[], agents: api.BoardAgent[], refresh: () => Promise<void>) {
   const all = [item, ...thread].sort((a, b) => a.created_at - b.created_at);
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
@@ -219,7 +246,7 @@ function showItem(item: BoardItem, thread: BoardItem[], agents: Array<{ name: st
     <div class="board-thread">${all.map(entry).join('')}</div>
     <div class="modal-actions" style="margin-top:16px">
       <button class="btn-danger btn-sm" id="i-del">${icon('trash', 13)} Delete</button>
-      ${cancellable ? '<button class="btn-ghost btn-sm" id="i-cancel">Cancel task</button>' : ''}
+      ${cancellable ? '<button class="btn-ghost btn-sm" id="i-cancel">Cancel task</button><button class="btn-ghost btn-sm" id="i-handoff">Hand off</button>' : ''}
       <span style="flex:1"></span>
       <button class="btn-ghost" id="i-close">Close</button>
       <button class="btn-primary" id="i-reply">${icon('send', 13)} Reply</button>
@@ -234,9 +261,33 @@ function showItem(item: BoardItem, thread: BoardItem[], agents: Array<{ name: st
     try { await api.cancelBoardItem(item.id); toast('Cancelled', 'success'); close(); await refresh(); }
     catch (e: unknown) { toast(e instanceof Error ? e.message : 'Failed', 'error'); }
   });
+  overlay.querySelector('#i-handoff')?.addEventListener('click', () => { close(); handoff(item, agents, refresh); });
   overlay.querySelector('#i-del')?.addEventListener('click', async () => {
     if (!confirm(item.thread_id ? 'Delete this message?' : 'Delete this item and all its replies?')) return;
     try { await api.deleteBoardItem(item.id); toast('Deleted', 'success'); close(); await refresh(); }
     catch (e: unknown) { toast(e instanceof Error ? e.message : 'Failed', 'error'); }
   });
+}
+
+/** Owner passes a task to another agent or skill, with notes that join its thread. */
+function handoff(item: BoardItem, agents: api.BoardAgent[], done: () => Promise<void>) {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `<div class="modal" style="max-width:520px">
+    <div class="modal-title">Hand off: ${escHtml(item.title)}</div>
+    <div class="form-row"><label>To</label><select id="h-to">${recipientOptions(agents, '*')}</select></div>
+    <div class="form-row"><label>Notes for the next agent</label><textarea id="h-notes" rows="5" placeholder="What is done, what is left, where the files are."></textarea></div>
+    <div class="modal-actions"><button class="btn-ghost" id="h-cancel">Cancel</button><button class="btn-primary" id="h-go">${icon('send', 13)} Hand off</button></div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.querySelector('#h-cancel')?.addEventListener('click', close);
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  overlay.querySelector('#h-go')?.addEventListener('click', async () => {
+    try {
+      await api.handoffBoardItem(item.id, overlay.querySelector<HTMLSelectElement>('#h-to')!.value, overlay.querySelector<HTMLTextAreaElement>('#h-notes')!.value);
+      toast('Handed off', 'success'); close(); await done();
+    } catch (e: unknown) { toast(e instanceof Error ? e.message : 'Failed', 'error'); }
+  });
+  overlay.querySelector<HTMLElement>('#h-notes')?.focus();
 }

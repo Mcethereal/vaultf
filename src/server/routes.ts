@@ -45,6 +45,8 @@ import { listDraftRecords, getDraftRecord, markDraftApproved, discardDraftRecord
 import { registerProxyRoutes } from '../proxy/routes.js';
 import { registerBoardRoutes } from '../board/routes.js';
 import { isBoardEnabled } from '../board/mcp-tools.js';
+import { registerLiveRoutes } from './live.js';
+import { registerConnectRoutes } from '../connect/routes.js';
 import type { Request, Response } from 'express';
 import type { CreateSecretInput, UpdateSecretInput } from '../shared/types.js';
 
@@ -347,6 +349,11 @@ registerProxyRoutes(r);
 // ─── Agent board (owner UI) ──────────────────────────────────────────────────
 
 if (isBoardEnabled()) registerBoardRoutes(r);
+
+// ─── Live updates, approvals, Connect wizard (owner UI) ─────────────────────
+
+registerLiveRoutes(r);
+registerConnectRoutes(r);
 
 // ─── MCP Agent REST endpoints ─────────────────────────────────────────────────
 

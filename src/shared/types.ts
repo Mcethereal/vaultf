@@ -129,6 +129,14 @@ export interface AgentKey {
   created_at: number;
   revoked_at: number | null;
   last_used_at: number | null;
+  /** What the agent is good at, e.g. ["images", "code-review"]. Board tasks can be addressed to "skill:<name>". */
+  skills: string[];
+  /** One line about the agent, written by the owner or the agent itself. */
+  about: string;
+  /** Which app this key was connected to by the Connect wizard, if any. */
+  client: string | null;
+  /** Last time this agent made any call (memory only, null after a restart). */
+  last_seen_at: number | null;
 }
 
 /** Returned once at creation — raw key never stored */
@@ -159,7 +167,9 @@ export type AuditAction =
   | 'api_grant'
   | 'board_post'
   | 'board_claim'
-  | 'board_update';
+  | 'board_update'
+  | 'agent_connect'
+  | 'agent_update';
 
 export interface AuditEntry {
   id: string;

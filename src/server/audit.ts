@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import { getDb } from './db.js';
 import { getAuditLogPath } from './paths.js';
 import type { AuditAction, AuditEntry } from '../shared/types.js';
+import { publish } from './events.js';
 
 interface WriteAuditInput {
   profile_id: string | null;
@@ -58,6 +59,9 @@ export async function writeAudit(input: WriteAuditInput): Promise<void> {
   const logPath = getAuditLogPath();
   mkdirSync(dirname(logPath), { recursive: true });
   appendFileSync(logPath, JSON.stringify(entry) + '\n', { encoding: 'utf8' });
+
+  // Live UI: pages that show this kind of change refresh themselves
+  publish({ type: 'audit', action: entry.action, caller: entry.caller, label: entry.item_label, profile_id: entry.profile_id });
 }
 
 export function getAuditLog(opts: {

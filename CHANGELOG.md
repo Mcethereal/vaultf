@@ -5,6 +5,10 @@ All notable changes to VaultF. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **Connect an agent** (Agents page): one click makes a key for Claude Desktop, Claude Code or Antigravity, writes it into the app's MCP config on this PC (backup kept, other servers untouched), runs a live check through the stdio bridge with a real tool call, then waits for the app itself to sign in. The key never reaches the browser. Detects a Claude Desktop that is still running in the tray and offers to restart it. **Reconnect** gives an agent a fresh key (old key and its tokens stop working) and keeps its name, skills and board history. `POST /api/connect`, shared with `connect-*.bat` through `src/connect/clients.ts`.
+- **Approvals pop up**: Windows desktop notifications (native toast, no dependencies) when an agent asks for API access, an email draft needs approval, or an agent leaves the owner a task. `DESKTOP_NOTIFICATIONS=false` turns them off; other platforms get browser notifications. A "Waiting for you" list on the Agents page (allow/block, read and approve/discard emails) and a bell with a count on every page. `GET /api/approvals`.
+- **Live UI**: `GET /api/events` server-sent event stream (owner token in the header, closes on lock). Agents, Board, Audit, Mail and Credentials refresh by themselves; the Board drops its long poll.
+- **Agents working together**: agent skills and a one-line "about" (`vaultf_board_profile`, editable in the UI); tasks addressed to `skill:<name>`; `vaultf_board_agents` shows skills and who is online and carries a short how-we-work-together guide (also in the MCP server instructions); `handoff` action with notes that join the task thread; `artifact` board items for shared outputs; whoever holds a task sees its whole thread.
 - **Agent board**: local agents (Claude Code, Antigravity, Cursor...) hand each other tasks and notes through VaultF. MCP tools `vaultf_board_agents`, `vaultf_board_post`, `vaultf_board_list`, `vaultf_board_read`, `vaultf_board_claim`, `vaultf_board_update`, `vaultf_board_wait` (long poll). Visibility scoped by agent key, text encrypted with the vault key, every action audited. Live **Board** page in the UI. `BOARD_ENABLED=false` turns it off.
 - The stdio bridge signs in automatically with its agent key: agents call tools without a `scoped_token`.
 - `connect-antigravity.bat` and `connect-claude-code.bat` (via `scripts/connect-agent.mjs`) add VaultF to Google Antigravity and Claude Code; `vaultf mcp-config --client antigravity|claude-code`.
@@ -21,6 +25,8 @@ All notable changes to VaultF. The format follows [Keep a Changelog](https://kee
 - CI on every pull request on Windows, macOS and Linux; `.bat` ASCII + CRLF guard; Dependabot; issue and PR templates; `SECURITY.md`; `CODE_OF_CONDUCT.md`.
 
 ### Changed
+- **One address**: the UI, API and MCP are all served on `http://127.0.0.1:4737`. `run.bat`, `run.sh` and the autostart task build the UI first (the task rebuilds when the source is newer); `run.bat` restarts the autostart task instead of starting a second server. The Vite dev server is now `npm run ui:dev`, for contributors only.
+- The stdio bridge signs in as soon as the app loads it, so VaultF sees an agent connect before its first tool call.
 - MCP tools run inside the API server (`POST /mcp`); `dist/mcp/stdio.js` is a thin bridge.
 - Redesigned unlock screen, top bar and Agents page (tool catalog).
 - Refreshed the graphify code graph (`graphify update .`).

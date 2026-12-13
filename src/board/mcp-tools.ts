@@ -6,12 +6,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { isLocked } from '../server/session.js';
-import { verifyAgentToken } from '../server/auth.js';
+import { verifyAgentToken, updateAgentProfile } from '../server/auth.js';
 import { writeAudit } from '../server/audit.js';
 import {
-  BoardError, boardAgents, claimItem, currentRev, getItem, listItems, postItem, updateItem, waitForItems,
+  BoardError, agentSkills, boardAgents, claimItem, currentRev, getItem, handoffItem, listItems, postItem, updateItem, waitForItems,
 } from './store.js';
 import { LIMITS } from './types.js';
+import { BOARD_HOW_TO } from './guide.js';
 import type { BoardItem, Viewer } from './types.js';
 
 type Agent = Viewer & { kind: 'agent' };
@@ -32,7 +33,7 @@ async function auth(token: string): Promise<Agent | ReturnType<typeof text>> {
   if (isLocked()) return text('Error: Vault is locked. Owner must unlock the vault first (open the VaultF UI and enter the passphrase).', true);
   try {
     const c = await verifyAgentToken(token);
-    return { kind: 'agent', id: c.agent_id, name: c.agent_name };
+    return { kind: 'agent', id: c.agent_id, name: c.agent_name, skills: agentSkills(c.agent_id) };
   } catch {
     return text('Error: Invalid or expired token — call authenticate again.', true);
   }
@@ -66,19 +67,49 @@ export function isBoardEnabled(): boolean {
 }
 
 const box = z.enum(['inbox', 'sent', 'all']);
+const kinds = z.enum(['task', 'note', 'artifact']);
+const TO_HELP = 'Agent name from vaultf_board_agents, "skill:<name>" for whichever agent has that skill, "*" for any agent, or "owner".';
 
 export function registerBoardTools(server: McpServer): void {
   server.tool(
     'vaultf_board_agents',
-    `${WHAT} List the agents connected to this VaultF (by name) so you can address board tasks and notes to them. Also tells you your own name.`,
+    `${WHAT} Start here. Lists the agents connected to this VaultF with their skills, what they do and whether they are online, so you can address tasks to the right one. Also returns your own name and the short how-we-work-together guide.`,
     { scoped_token: z.string() },
     async ({ scoped_token }) => {
       const a = await auth(scoped_token); if (!('kind' in a)) return a;
+      const iso = (t: number | null) => (t ? new Date(t).toISOString() : null);
+      const all = boardAgents();
+      const me = all.find((x) => x.name === a.name);
       return json({
         you: a.name,
-        agents: boardAgents().map((x) => ({ ...x, last_used_at: x.last_used_at ? new Date(x.last_used_at).toISOString() : null })),
-        special: { '*': 'any agent (first to claim takes it)', owner: 'the person who owns the vault' },
+        your_profile: { skills: me?.skills ?? [], about: me?.about ?? '', ...(me && !me.skills.length ? { tip: 'Set your skills with vaultf_board_profile so tasks for "skill:<name>" reach you.' } : {}) },
+        agents: all.map((x) => ({ ...x, last_seen_at: iso(x.last_seen_at), last_used_at: iso(x.last_used_at) })),
+        addresses: { '*': 'any agent (first to claim takes it)', 'skill:<name>': 'any agent with that skill', owner: 'the person who owns the vault' },
+        how_to: BOARD_HOW_TO,
       });
+    },
+  );
+
+  server.tool(
+    'vaultf_board_profile',
+    [
+      WHAT,
+      'Set what you are good at, so other agents can send you work by skill ("skill:images") and know what to ask you.',
+      'skills: short lowercase words such as "images", "frontend", "code-review", "research", "mail". about: one line about you.',
+      'Leave a field out to keep it. Returns your profile.',
+    ].join(' '),
+    {
+      scoped_token: z.string(),
+      skills: z.array(z.string().max(40)).max(20).optional(),
+      about: z.string().max(300).optional(),
+    },
+    async ({ scoped_token, skills, about }) => {
+      const a = await auth(scoped_token); if (!('kind' in a)) return a;
+      try {
+        const p = updateAgentProfile(a.id, { ...(skills !== undefined ? { skills } : {}), ...(about !== undefined ? { about } : {}) });
+        await writeAudit({ profile_id: null, item_id: a.id, item_label: `agent:${a.name} profile (${p.skills.join(', ') || 'no skills'})`, action: 'agent_update', caller: a.name, ip: '127.0.0.1' });
+        return json({ name: p.name, skills: p.skills, about: p.about });
+      } catch (e) { return text(`Error: ${e instanceof Error ? e.message : 'Update failed'}`, true); }
     },
   );
 
@@ -86,17 +117,18 @@ export function registerBoardTools(server: McpServer): void {
     'vaultf_board_post',
     [
       WHAT,
-      'Post a task or a note on the local agent board, for another agent, for any agent ("*"), or for the owner ("owner").',
-      'Use a task for work you want someone to do and report back on; use a note for information, answers or progress.',
-      'Set reply_to to answer an item: the reply joins its thread and goes to the other side unless you set "to".',
+      'Post a task, note or artifact on the local agent board: for another agent, for whoever has a skill ("skill:images"), for any agent ("*"), or for the owner ("owner").',
+      'task = work you want done and reported back; note = information, a question, progress; artifact = a named output to share (title = file name, body = the content or a file path).',
+      'Write tasks so another agent can start cold: goal, context, file paths, constraints, what done looks like.',
+      'Set reply_to to attach to an item: the post joins its thread and goes to the other side unless you set "to".',
       'Never put secret values on the board: name the credential instead and let the other agent use VaultF.',
     ].join(' '),
     {
       scoped_token: z.string(),
-      kind: z.enum(['task', 'note']).default('note'),
-      to: z.string().optional().describe('Agent name from vaultf_board_agents, "*" for any agent, or "owner". Default "*" (or the other side when replying).'),
-      title: z.string().max(LIMITS.title).optional().describe('Short summary. Required for tasks.'),
-      body: z.string().max(LIMITS.body).default('').describe('Details: what to do, context, file paths, acceptance criteria.'),
+      kind: kinds.default('note'),
+      to: z.string().optional().describe(`${TO_HELP} Default "*" (or the other side when replying).`),
+      title: z.string().max(LIMITS.title).optional().describe('Short summary. Required for tasks and artifacts (for an artifact: its file name).'),
+      body: z.string().max(LIMITS.artifact).default('').describe('Details: what to do, context, file paths, acceptance criteria. For an artifact: its content.'),
       reply_to: z.string().optional().describe('Id of the item you are answering.'),
     },
     async ({ scoped_token, kind, to, title, body, reply_to }) => {
@@ -113,14 +145,14 @@ export function registerBoardTools(server: McpServer): void {
     'vaultf_board_list',
     [
       WHAT,
-      'List board items you can see: ones addressed to you or to any agent, ones you posted, and tasks you claimed.',
+      'List board items you can see: ones addressed to you, to any agent or to one of your skills, ones you posted, and tasks you claimed.',
       'box "inbox" (default) leaves out your own posts. status "active" means open/claimed tasks and notes.',
       'Pass since_rev (from next_since_rev of an earlier call) to get only what changed since then, oldest first.',
     ].join(' '),
     {
       scoped_token: z.string(),
       box: box.default('inbox'),
-      kind: z.enum(['task', 'note']).optional(),
+      kind: kinds.optional(),
       status: z.enum(['active', 'open', 'claimed', 'done', 'failed', 'cancelled', 'posted']).optional(),
       since_rev: z.number().int().min(0).optional(),
       limit: z.number().int().min(1).max(200).optional(),
@@ -149,7 +181,7 @@ export function registerBoardTools(server: McpServer): void {
 
   server.tool(
     'vaultf_board_claim',
-    `${WHAT} Claim an open task addressed to you or to any agent, so no other agent starts it. Then do the work and call vaultf_board_update with done or failed.`,
+    `${WHAT} Claim an open task addressed to you, to any agent or to one of your skills, so no other agent starts it. Read its thread first (vaultf_board_read) for handoff notes and artifacts. Then do the work and call vaultf_board_update with done or failed.`,
     { scoped_token: z.string(), id: z.string() },
     async ({ scoped_token, id }) => {
       const a = await auth(scoped_token); if (!('kind' in a)) return a;
@@ -166,17 +198,25 @@ export function registerBoardTools(server: McpServer): void {
     [
       WHAT,
       'Change a task\'s status. As the agent holding the claim: "done" or "failed" with a result (what you did, where the output is), or "release" to hand it back.',
+      '"handoff" passes the task to another agent or skill (set "to") with your notes in result: what is done, what is left, where things are. It reopens the task for them.',
       'As the agent that posted it: "cancel".',
     ].join(' '),
     {
       scoped_token: z.string(),
       id: z.string(),
-      action: z.enum(['done', 'failed', 'release', 'cancel']),
-      result: z.string().max(LIMITS.result).optional().describe('Outcome for the poster: summary, file paths, links, errors.'),
+      action: z.enum(['done', 'failed', 'release', 'cancel', 'handoff']),
+      result: z.string().max(LIMITS.result).optional().describe('Outcome for the poster (summary, file paths, links, errors), or the handoff notes.'),
+      to: z.string().optional().describe(`For handoff only. ${TO_HELP}`),
     },
-    async ({ scoped_token, id, action, result }) => {
+    async ({ scoped_token, id, action, result, to }) => {
       const a = await auth(scoped_token); if (!('kind' in a)) return a;
       try {
+        if (action === 'handoff') {
+          if (!to) return text('Error: handoff needs "to": an agent name, "skill:<name>" or "*".', true);
+          const { task, note } = handoffItem(a, id, to, result ?? '');
+          await writeAudit({ profile_id: null, item_id: task.id, item_label: `board: handoff -> ${task.to}`, action: 'board_update', caller: a.name, ip: '127.0.0.1' });
+          return json({ task: view(task), handoff_note: view(note) });
+        }
         const item = updateItem(a, id, action, result);
         await writeAudit({ profile_id: null, item_id: item.id, item_label: `board: ${action}`, action: 'board_update', caller: a.name, ip: '127.0.0.1' });
         return json(view(item));

@@ -147,4 +147,15 @@ function runMigrations(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_board_rev    ON board_items(rev);
     CREATE INDEX IF NOT EXISTS idx_board_thread ON board_items(thread_id);
   `);
+
+  // Columns added after the first release. ALTER TABLE has no IF NOT EXISTS.
+  addColumn(db, 'agent_keys', 'skills', 'TEXT');       // JSON array: what this agent is good at (board routing)
+  addColumn(db, 'agent_keys', 'about', 'TEXT');        // one line the agent or owner writes about it
+  addColumn(db, 'agent_keys', 'client', 'TEXT');       // claude-desktop | claude-code | antigravity | other
+  addColumn(db, 'agent_keys', 'rotated_at', 'INTEGER'); // tokens issued before this are refused
+}
+
+function addColumn(db: Database.Database, table: string, column: string, type: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
