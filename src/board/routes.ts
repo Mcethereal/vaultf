@@ -25,7 +25,7 @@ function wrap(fn: (req: Request, res: Response) => Promise<void>) {
 }
 
 const KINDS = new Set(['task', 'note', 'artifact']);
-const STATUSES = new Set(['active', 'open', 'claimed', 'done', 'failed', 'cancelled', 'posted']);
+const STATUSES = new Set(['active', 'open', 'claimed', 'review', 'done', 'failed', 'cancelled', 'posted']);
 
 export function registerBoardRoutes(r: Router): void {
   r.get('/api/board', requireUiAuth, wrap(async (req, res) => {

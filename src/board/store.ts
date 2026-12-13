@@ -21,7 +21,7 @@ import { listAgentKeys } from '../server/auth.js';
 import { publish } from '../server/events.js';
 import { ANY_AGENT, OWNER, LIMITS, SKILL_PREFIX } from './types.js';
 import type { BoardItem, BoardKind, BoardStatus, Viewer } from './types.js';
-import { projectFor, DEFAULT_PROJECT } from '../work/projects.js';
+import { projectFor, projectLead, DEFAULT_PROJECT } from '../work/projects.js';
 import { acquireLocks, releaseLocks, releaseTaskLocks, normalizePath, LockConflictError } from '../work/locks.js';
 
 export class BoardError extends Error {}
@@ -107,7 +107,9 @@ function addressedTo(v: Viewer & { kind: 'agent' }, toName: string): boolean {
 
 function visibleTo(v: Viewer, r: Row): boolean {
   if (v.kind === 'owner') return true;
-  return r.from_id === v.id || r.claimed_by_id === v.id || addressedTo(v, r.to_name);
+  if (r.from_id === v.id || r.claimed_by_id === v.id || addressedTo(v, r.to_name)) return true;
+  // A project's lead sees everything in its project
+  return projectLead(r.project_id)?.id === v.id;
 }
 
 /** SQL for "addressed to me" (name, any agent, or one of my skills). */
@@ -123,7 +125,8 @@ function addressedSql(v: Viewer & { kind: 'agent' }): { sql: string; params: unk
 function visibilitySql(v: Viewer): { sql: string; params: unknown[] } {
   if (v.kind === 'owner') return { sql: '1 = 1', params: [] };
   const a = addressedSql(v);
-  return { sql: `(from_id = ? OR claimed_by_id = ? OR ${a.sql})`, params: [v.id, v.id, ...a.params] };
+  const led = `COALESCE(project_id, '${DEFAULT_PROJECT}') IN (SELECT id FROM projects WHERE lead_agent_id = ?)`;
+  return { sql: `(from_id = ? OR claimed_by_id = ? OR ${a.sql} OR ${led})`, params: [v.id, v.id, ...a.params, v.id] };
 }
 
 function viewerName(v: Viewer): string {
@@ -297,7 +300,7 @@ export function listItems(v: Viewer, input: ListInput = {}): BoardItem[] {
     where.push('from_id = ?'); params.push(v.id);
   }
   if (input.kind) { where.push('kind = ?'); params.push(input.kind); }
-  if (input.status === 'active') where.push(`status IN ('open', 'claimed', 'posted')`);
+  if (input.status === 'active') where.push(`status IN ('open', 'claimed', 'review', 'posted')`);
   else if (input.status) { where.push('status = ?'); params.push(input.status); }
   if (input.since_rev !== undefined) { where.push('rev > ?'); params.push(input.since_rev); }
   if (input.thread_id) { where.push('(id = ? OR thread_id = ?)'); params.push(input.thread_id, input.thread_id); }
@@ -420,6 +423,10 @@ export function updateItem(v: Viewer, id: string, action: UpdateAction, result?:
     }
     status = action === 'release' ? 'open' : action;
     if (action === 'release') { claimId = null; claimName = null; }
+    // A project with a lead: finished work waits for the lead's review
+    // (the lead's own tasks do not)
+    const lead = action === 'done' ? projectLead(r.project_id) : null;
+    if (lead && lead.id !== v.id) status = 'review';
   } else {
     const isSender = v.kind === 'owner' || r.from_id === v.id;
     if (!isSender) throw new BoardError('Only the agent that posted this task can cancel it');
@@ -581,4 +588,58 @@ export function splitWork(v: Viewer, input: { parent_id?: string; project?: stri
   }
   // Return in the order given, with refs resolved
   return tasks.map((t) => out.find((o) => o.id === ids.get(t.ref))!);
+}
+
+// ─── Lead: review and assignment ─────────────────────────────────────────────
+
+function isLeadOf(v: Viewer, r: Row): boolean {
+  if (v.kind === 'owner') return true;
+  return projectLead(r.project_id)?.id === v.id;
+}
+
+/**
+ * The project's lead (or the owner) reviews a finished task. approve: it is
+ * done (tasks waiting on it can start). changes: it goes back to the same
+ * agent with the lead's notes in its thread.
+ */
+export function reviewItem(v: Viewer, id: string, verdict: 'approve' | 'changes', notes: string): BoardItem {
+  const r = getRow(id);
+  if (r.kind !== 'task') throw new BoardError('Only tasks are reviewed');
+  if (!isLeadOf(v, r)) throw new BoardError('Only the project\'s lead (or the owner) can review tasks');
+  if (r.status !== 'review') throw new BoardError(`Task is ${r.status}, not waiting for review`);
+  const worker = r.claimed_by_name ?? r.to_name;
+  if (verdict === 'changes' && !notes.trim()) throw new BoardError('Say what to change');
+  const title = (JSON.parse(decryptField(r.payload, getKey())) as Payload).title;
+  if (notes.trim()) {
+    postItem(v.kind === 'owner' ? v : { ...v }, { kind: 'note', reply_to: id, to: worker, title: `${verdict === 'approve' ? 'Approved' : 'Changes requested'}: ${title}`.slice(0, LIMITS.title), body: clip(notes, LIMITS.body, 'notes') });
+  }
+  if (verdict === 'approve') {
+    getDb().prepare(`UPDATE board_items SET status = 'done', rev = ?, updated_at = ? WHERE id = ?`).run(nextRev(), Date.now(), id);
+    const waiting = getDb().prepare(`SELECT task_id FROM board_deps WHERE depends_on = ?`).all(id) as Array<{ task_id: string }>;
+    const bump = getDb().prepare(`UPDATE board_items SET rev = ? WHERE id = ?`);
+    for (const w of waiting) bump.run(nextRev(), w.task_id);
+  } else {
+    getDb().prepare(`UPDATE board_items SET status = 'open', to_name = ?, claimed_by_id = NULL, claimed_by_name = NULL, rev = ?, updated_at = ? WHERE id = ?`)
+      .run(worker, nextRev(), Date.now(), id);
+  }
+  changed();
+  return toItem(getRow(id));
+}
+
+/** The lead (or owner) points an open task at an agent or skill. */
+export function assignItem(v: Viewer, id: string, to: string): BoardItem {
+  const r = getRow(id);
+  if (r.kind !== 'task') throw new BoardError('Only tasks are assigned');
+  if (!isLeadOf(v, r) && !(v.kind === 'agent' && r.from_id === v.id)) throw new BoardError('Only the project\'s lead, the owner or the task\'s poster can assign it');
+  if (r.status !== 'open') throw new BoardError(`Task is ${r.status}${r.claimed_by_name ? ` by ${r.claimed_by_name}` : ''}; only open tasks can be assigned`);
+  const target = resolveRecipient(to);
+  if (target === OWNER) throw new BoardError('Assign tasks to an agent, a skill or "*"');
+  getDb().prepare(`UPDATE board_items SET to_name = ?, rev = ?, updated_at = ? WHERE id = ?`).run(target, nextRev(), Date.now(), id);
+  changed();
+  return toItem(getRow(id));
+}
+
+/** Lead's view of a project: every task in it, whatever it is addressed to. */
+export function projectTasks(project: string): BoardItem[] {
+  return listItems({ kind: 'owner' }, { kind: 'task', project, limit: 200 });
 }

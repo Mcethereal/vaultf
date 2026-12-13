@@ -268,6 +268,21 @@ never secret values.
   name and task id only, and a `base` must be a real branch or commit. `VAULTF_WORKTREES_DIR` moves the worktrees.
 - You can see and break locks from the UI (`GET /api/locks`, `DELETE /api/locks/:id`). Locks and splits are audited (`lock_acquire`, `lock_release`, `project_update`).
 
+### A lead agent that plans, assigns and reviews
+
+Make one agent the **lead** of a project (dashboard, or `PUT /api/projects/:id/lead`). The lead sees every task in its
+project, and:
+
+| Tool | Does |
+|---|---|
+| `vaultf_lead_overview` | Agents (skills, online, load), tasks to review / open / blocked / in progress / failed, suggested assignments, locks, worktrees, current state |
+| `vaultf_board_split` | Breaks the goal into tasks with dependencies and areas |
+| `vaultf_lead_assign` | Points an open task at an agent, a skill or `*`; `to: "auto"` takes the suggestion (matching skills first, then online, then least loaded) |
+| `vaultf_lead_review` | `approve` (the task is done, dependents can start) or `changes` (back to the same agent with notes in its thread) |
+
+In a project with a lead, an agent's `done` puts the task **in review**; tasks that depend on it stay blocked until the
+lead approves. The lead's own tasks skip review. The owner can review and assign from the UI as well.
+
 ### Shared project memory
 
 Every agent starts a project knowing what the last one knew:

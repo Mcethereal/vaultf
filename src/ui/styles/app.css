@@ -972,3 +972,4 @@ a.btn-ghost { display: inline-flex; align-items: center; gap: 6px; text-decorati
 .work-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .work-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-tag.blocked { background: var(--warn-soft); color: var(--warn); font-weight: 650; }
+.board-pill.pill-review  { background: color-mix(in srgb, #a855f7 15%, transparent); color: #9333ea; }

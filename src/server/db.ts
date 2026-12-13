@@ -240,6 +240,7 @@ function runMigrations(db: Database.Database): void {
   addColumn(db, 'board_items', 'project_id', 'TEXT');   // project a task belongs to (NULL = default)
   addColumn(db, 'board_items', 'parent_id', 'TEXT');    // task this one was split from
   addColumn(db, 'board_items', 'areas', 'TEXT');        // JSON list of paths/areas the task locks when claimed
+  addColumn(db, 'projects', 'lead_agent_id', 'TEXT');   // the project's lead/planner agent (set by the owner)
 }
 
 function addColumn(db: Database.Database, table: string, column: string, type: string): void {

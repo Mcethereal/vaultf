@@ -15,6 +15,8 @@ export interface Project {
   name: string;
   /** Local path of the project's main git checkout, if known (for worktrees). */
   repo_path: string | null;
+  /** Agent key id of the project's lead (plans, assigns, reviews), or null. */
+  lead_agent_id: string | null;
   created_by: string;
   created_at: number;
   updated_at: number;
@@ -71,6 +73,25 @@ export function createProject(input: { name: string; repo_path?: string | null }
     .run(id, input.name.trim().slice(0, 80), input.repo_path || null, by, now, now);
   publish({ type: 'work' });
   return getProject(id);
+}
+
+/** The lead of a project, if it has one and the key is still active. */
+export function projectLead(id: string | null | undefined): { id: string; name: string } | null {
+  const p = getDb().prepare(`SELECT p.lead_agent_id AS id, k.name AS name FROM projects p JOIN agent_keys k ON k.id = p.lead_agent_id
+    WHERE p.id = ? AND k.revoked_at IS NULL`).get(id ?? DEFAULT_PROJECT) as { id: string; name: string } | undefined;
+  return p ?? null;
+}
+
+/** Owner only: make an agent the lead of a project, or remove the lead (null). */
+export function setProjectLead(id: string, agentId: string | null): Project {
+  const p = getProject(id);
+  if (agentId) {
+    const k = getDb().prepare(`SELECT id FROM agent_keys WHERE id = ? AND revoked_at IS NULL`).get(agentId);
+    if (!k) throw new WorkError('Unknown or revoked agent');
+  }
+  getDb().prepare(`UPDATE projects SET lead_agent_id = ?, updated_at = ? WHERE id = ?`).run(agentId, Date.now(), p.id);
+  publish({ type: 'work' });
+  return getProject(p.id);
 }
 
 export function deleteProject(id: string): void {
