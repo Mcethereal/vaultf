@@ -58,7 +58,7 @@ function changed(): void {
 // ─── Row helpers ─────────────────────────────────────────────────────────────
 
 function depsOf(id: string): Array<{ id: string; status: string }> {
-  return getDb().prepare(`SELECT b.id, b.status FROM board_deps d JOIN board_items b ON b.id = d.depends_on WHERE d.task_id = ? ORDER BY b.created_at`)
+  return getDb().prepare(`SELECT b.id, b.status FROM board_deps d JOIN board_items b ON b.id = d.depends_on WHERE d.task_id = ? ORDER BY b.created_at, b.rowid`)
     .all(id) as Array<{ id: string; status: string }>;
 }
 
