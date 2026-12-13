@@ -1,5 +1,6 @@
 ﻿import * as api from '../client.js';
 import { toast } from './toast.js';
+import { renderApiAccess } from './api-access.js';
 import { escHtml } from '../app.js';
 import type { SecretSummary, SecretCategory, CredentialSubtype, SecretMeta } from '../../shared/types.js';
 import { icon } from '../icons.js';
@@ -557,6 +558,8 @@ async function openSecretModal(id: string, onDone: () => void) {
           <div style="white-space:pre-wrap;font-size:13px;color:var(--muted);max-height:120px;overflow-y:auto">${escHtml(s.metadata.notes)}</div>
         </div>` : ''}
 
+      ${s.category === 'credential' || s.category === 'env' ? '<div id="api-access-box" style="margin-bottom:16px"></div>' : ''}
+
       <div style="font-size:11px;color:var(--muted);margin-bottom:16px">
         ID: <span class="mono">${escHtml(s.id)}</span>
         &nbsp;&middot;&nbsp; Updated ${timeAgo(s.updated_at)}
@@ -568,6 +571,12 @@ async function openSecretModal(id: string, onDone: () => void) {
     </div>
   `;
   document.body.appendChild(overlay);
+
+  const apiBox = overlay.querySelector<HTMLElement>('#api-access-box');
+  if (apiBox) {
+    const pid = detectProvider({ label: s.label, provider: s.metadata.provider, tags: s.metadata.tags, url: s.metadata.url, url_normalized: s.metadata.url_normalized });
+    void renderApiAccess(apiBox, s.id, pid);
+  }
 
   let revealTimer: ReturnType<typeof setTimeout> | null = null;
   const revealEl = overlay.querySelector<HTMLElement>('#reveal-val')!;

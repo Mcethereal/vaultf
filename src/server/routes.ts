@@ -42,6 +42,7 @@ import {
   listMailboxes, getMailbox, connectMailbox, testMailbox, updateMailboxSettings, removeMailbox, toMailboxSummary,
 } from '../mail/mailboxes.js';
 import { listDraftRecords, getDraftRecord, markDraftApproved, discardDraftRecord } from '../mail/drafts.js';
+import { registerProxyRoutes } from '../proxy/routes.js';
 import type { Request, Response } from 'express';
 import type { CreateSecretInput, UpdateSecretInput } from '../shared/types.js';
 
@@ -336,6 +337,10 @@ r.delete('/api/mail/drafts/:id', requireUiAuth, mailWrap(async (req, res) => {
   await writeAudit({ profile_id: d.profile_id, item_id: d.id, item_label: 'mail:draft-discarded', action: 'delete', caller: 'ui', ip: req.callerIp });
   ok(res, { discarded: true });
 }));
+
+// ─── Vault-proxied API calls (owner UI) ──────────────────────────────────────
+
+registerProxyRoutes(r);
 
 // ─── MCP Agent REST endpoints ─────────────────────────────────────────────────
 

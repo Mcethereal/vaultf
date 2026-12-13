@@ -15,6 +15,9 @@ import type {
   SessionStatus,
 } from '../shared/types.js';
 import type { MailboxSummary, SendMode } from '../mail/types.js';
+import type { ApiAccessConfig, ApiGrant } from '../proxy/types.js';
+
+export type { ApiAccessConfig, ApiGrant };
 
 export type { MailboxSummary, SendMode, Profile };
 
@@ -119,3 +122,16 @@ export const removeMailbox = (id: string) => req<{ deleted: boolean }>('DELETE',
 export const listPendingDrafts = (mailboxId: string) => req<PendingDraft[]>('GET', `/mailboxes/${mailboxId}/drafts`);
 export const approveDraft = (id: string) => req<{ approved: boolean }>('POST', `/mail/drafts/${id}/approve`);
 export const discardDraft = (id: string) => req<{ discarded: boolean }>('DELETE', `/mail/drafts/${id}`);
+
+// Agent API access (vault-proxied calls)
+export interface ApiGrantView extends ApiGrant { secret_label?: string }
+export const getApiAccess = (secretId: string) =>
+  req<{ config: ApiAccessConfig | null; grants: ApiGrant[]; agents: Array<{ id: string; name: string }> }>('GET', `/secrets/${secretId}/api-access`);
+export const setApiAccess = (secretId: string, config: ApiAccessConfig) => req<ApiAccessConfig>('PUT', `/secrets/${secretId}/api-access`, config);
+export const clearApiAccess = (secretId: string) => req<{ removed: boolean }>('DELETE', `/secrets/${secretId}/api-access`);
+export const grantApiAccess = (secretId: string, agent_id: string, status: 'approved' | 'denied') =>
+  req<ApiGrant>('POST', `/secrets/${secretId}/api-access/grants`, { agent_id, status });
+export const listApiGrants = (status?: 'pending' | 'approved' | 'denied') =>
+  req<ApiGrantView[]>('GET', `/api-access/grants${status ? `?status=${status}` : ''}`);
+export const decideApiGrant = (id: string, status: 'approved' | 'denied') => req<ApiGrant>('POST', `/api-grants/${id}`, { status });
+export const deleteApiGrant = (id: string) => req<{ deleted: boolean }>('DELETE', `/api-grants/${id}`);

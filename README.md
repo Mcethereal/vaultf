@@ -25,7 +25,7 @@
 > Two Cloudflare accounts, three GitHub logins, a stack of Zoho mailboxes: keep them all in one vault, grouped by profile and service. Agents read them over MCP, only while you have it unlocked.
 
 No cloud. No telemetry. Everything stays on your machine, encrypted at rest.
-The only outbound connections are ones you turn on yourself (the optional mail module, Zoho hosts only).
+The only outbound connections are ones you turn on yourself: the optional mail module (Zoho hosts only) and `credential_request` calls to hosts you allowlist on a credential.
 
 | | |
 |---|---|
@@ -189,7 +189,31 @@ The vault still starts **locked**: unlock it once in the UI after logging in so 
 | `get_secret_by_label` | Decrypted secret by partial name match |
 | `get_context` | All Note/Context items for a profile |
 | `list_mcp_servers` | MCP server configs in a profile |
+| `credential_request` | Call an HTTP API **with** a stored key, without the agent seeing it. Returns status, safe headers, body and any images. |
 | `create_secret` | Create a secret (write-scoped keys only) |
+
+### Use a key without seeing it (`credential_request`)
+
+Agents can make API calls with a key from the vault while the key itself stays inside VaultF. The agent names the credential, the URL and the body; VaultF adds the key and returns only the response.
+
+1. Open the credential in VaultF → **Agent API access** → **Set up**. Pick a preset (Gemini, OpenAI, Anthropic, Cloudflare, GitHub, …) or enter the allowed hosts and how the key is sent: a header such as `x-goog-api-key: {secret}` / `Authorization: Bearer {secret}`, or a query parameter such as `?key=`.
+2. The first time an agent uses that credential, the call waits and a request shows up under **Agents → API access requests** (and in the credential). Click **Allow** once. You can also allow an agent in advance, or **Revoke** it later.
+3. From then on the agent calls it directly, for example:
+
+```json
+{ "tool": "credential_request", "credential": "Gemini API key", "method": "POST",
+  "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent",
+  "json": { "contents": [{ "parts": [{ "text": "A solar-powered house in Dhaka" }] }] },
+  "save_as": "solar-house" }
+```
+
+Rules VaultF enforces:
+
+- Only hosts on the credential's allowlist (HTTPS; plain `http://` only if you write it into the entry). Look-alike hosts and redirects to any other host are refused and the key is not sent there.
+- The agent cannot set `Authorization`, `Cookie`, the key's own header or query parameter.
+- The key is scrubbed from everything returned: body, headers and error text, raw, URL-encoded or base64. Only a short list of response headers comes back.
+- Every call, refusal and approval is in the audit log, without the key. An agent can't set up API access for a key itself.
+- Images in the response (an `image/*` body, Gemini `inlineData`, OpenAI `b64_json`) come back as MCP image content and are saved to `VAULTF_OUTPUT_DIR` (default `~/Downloads/VaultF`). The JSON keeps a short marker in place of the base64. Pass `images: "file"`, `"inline"` or `"none"` to change that.
 
 ### Mail tools (opt-in, `MAIL_ENABLED=true`)
 
@@ -276,7 +300,7 @@ Missing one? It's a one-line change, see [Adding a provider](CONTRIBUTING.md#add
 | JWT signing | Per-process random secret — tokens invalid after restart |
 | Audit log | Every read logged: timestamp, profile, label, caller. Never the value. Mail actions log mailbox, action, message id and caller — never subjects, bodies or tokens. |
 | Network | Listens on `127.0.0.1` only — no remote access. Non-loopback `Host` headers are refused (blocks DNS rebinding). |
-| Outbound | No telemetry. Off by default. The opt-in mail module talks only to an allowlist of Zoho hosts over https. |
+| Outbound | No telemetry. Off by default. The opt-in mail module talks only to an allowlist of Zoho hosts over https. `credential_request` only reaches hosts you allowlist per credential, after you approve the agent. |
 | Mail tokens | Refresh tokens are agent-opaque secrets; access tokens live in memory and are dropped on lock |
 | Rate limiting | 5 failed unlocks in 60s → 15-minute lockout |
 
@@ -295,6 +319,7 @@ AUTO_LOCK_MINUTES=60      # inactivity lock timeout
 AGENT_TOKEN_HOURS=6       # scoped JWT expiry
 VAULT_DATA_DIR=           # override data directory (optional)
 MAIL_ENABLED=false        # true = turn on the mail module (outbound to Zoho only)
+VAULTF_OUTPUT_DIR=        # where credential_request saves images/files (default ~/Downloads/VaultF)
 ```
 
 ---

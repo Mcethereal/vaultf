@@ -73,6 +73,10 @@ export interface SecretMeta {
   filename?: string;
   mime_type?: string;
 
+  // ── credential / env: vault-proxied API calls (see src/proxy/) ──
+  /** Set by the owner only. Without it, credential_request refuses the secret. */
+  api_access?: import('../proxy/types.js').ApiAccessConfig;
+
   // ── mail_oauth (see src/mail/) ───────────────────
   mail?: import('../mail/types.js').MailboxConfig;
 }
@@ -149,7 +153,10 @@ export type AuditAction =
   | 'mail_draft'
   | 'mail_send'
   | 'mail_update'
-  | 'mail_denied';
+  | 'mail_denied'
+  | 'api_request'
+  | 'api_denied'
+  | 'api_grant';
 
 export interface AuditEntry {
   id: string;

@@ -16,6 +16,7 @@ const VAULT_TOOLS: ToolDef[] = [
   { name: 'get_secret_by_label', ic: 'search',      color: '#f97316', desc: 'Find by name, partial and case-insensitive. Audited.' },
   { name: 'get_context',         ic: 'note',        color: '#eab308', desc: 'Load the profile\'s notes as agent instructions.' },
   { name: 'list_mcp_servers',    ic: 'mcp',         color: '#a855f7', desc: 'MCP server configs stored in the profile.' },
+  { name: 'credential_request',  ic: 'bolt',        color: '#10b981', desc: 'Call an API with a stored key it never sees. Allowed hosts only; you approve each agent once.' },
   { name: 'create_secret',       ic: 'plus',        color: '#ef4444', desc: 'Save a new secret.', write: true },
 ];
 
@@ -45,6 +46,7 @@ export async function renderAgents(root: HTMLElement) {
       </div>
       <button class="btn-primary btn-icon" id="btn-new-agent">${icon('plus', 14)} New agent key</button>
     </div>
+    <div id="api-requests"></div>
     <div id="agents-list"></div>
 
     <div class="section-title">Tools your agents get</div>
@@ -54,11 +56,38 @@ export async function renderAgents(root: HTMLElement) {
   </div>`;
 
   const listEl = root.querySelector<HTMLElement>('#agents-list')!;
+  const reqEl = root.querySelector<HTMLElement>('#api-requests')!;
   let agents: AgentKey[] = [];
 
   async function refresh() {
     agents = await api.listAgents().catch(() => []);
     renderList();
+    await renderRequests();
+  }
+
+  /** Agents asking to use a credential for API calls (credential_request). */
+  async function renderRequests() {
+    const pending = await api.listApiGrants('pending').catch(() => []);
+    if (!pending.length) { reqEl.innerHTML = ''; return; }
+    reqEl.innerHTML = `<div class="section-title" style="margin-top:0">API access requests</div>
+      ${pending.map(g => `
+        <div class="agent-row">
+          <span class="brand-tile" style="width:34px;height:34px;--brand:#10b981">${icon('bolt', 16)}</span>
+          <div style="flex:1"><strong>${escHtml(g.agent_name)}</strong> wants to call APIs with <strong>${escHtml(g.secret_label ?? g.secret_id)}</strong>
+            <div class="text-muted text-sm">The agent gets responses only, never the key. Asked ${timeAgo(g.requested_at)}.</div></div>
+          <button class="btn-primary btn-sm" data-grant-ok="${escHtml(g.id)}">Allow</button>
+          <button class="btn-ghost btn-sm" data-grant-no="${escHtml(g.id)}">Block</button>
+        </div>`).join('')}`;
+    reqEl.querySelectorAll<HTMLButtonElement>('[data-grant-ok],[data-grant-no]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset['grantOk'] ?? btn.dataset['grantNo']!;
+        try {
+          await api.decideApiGrant(id, btn.dataset['grantOk'] ? 'approved' : 'denied');
+          toast(btn.dataset['grantOk'] ? 'Allowed' : 'Blocked', 'success');
+        } catch (e: unknown) { toast(e instanceof Error ? e.message : 'Failed', 'error'); }
+        await renderRequests();
+      });
+    });
   }
 
   function renderList() {

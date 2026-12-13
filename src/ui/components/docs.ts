@@ -147,7 +147,7 @@ function sectionOverview() {
   return `
     ${h2('What is VaultF?')}
     ${p('VaultF is a local-first, encrypted credential vault that runs entirely on your machine. It stores API keys, tokens, passwords, MCP server configs, and agent context across isolated <strong>profiles</strong>. AI agents (Freebuff, Antigravity, Kiro) can read from it over MCP — but only while you have the vault unlocked.')}
-    ${callout('info', '<strong>Nothing leaves your machine.</strong> No cloud sync, no telemetry, no outbound connections. The API binds to <code>127.0.0.1</code> only.')}
+    ${callout('info', '<strong>Nothing leaves your machine.</strong> No cloud sync, no telemetry, and no outbound connections except the ones you turn on (mail, and API hosts you allowlist on a credential). The API binds to <code>127.0.0.1</code> only.')}
     ${h3('Why use it?')}
     ${p('Your API keys currently live in plaintext config files, environment variables, or scattered across chat windows. VaultF gives them one encrypted home with a full audit trail of every read.')}
     ${h3('What you get')}
