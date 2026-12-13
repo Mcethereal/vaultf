@@ -4,6 +4,7 @@ import { renderApiAccess } from './api-access.js';
 import { escHtml } from '../app.js';
 import type { SecretSummary, SecretCategory, CredentialSubtype, SecretMeta } from '../../shared/types.js';
 import { icon } from '../icons.js';
+import { openEnvImport } from './env-import.js';
 import { brandTile } from '../brand.js';
 import { getProvider, detectProvider, PROVIDERS } from '../../shared/providers.js';
 
@@ -67,7 +68,10 @@ export async function renderCredentials(root: HTMLElement, profileId: string) {
         <div class="page-title">Credentials</div>
         <div class="page-subtitle" id="cred-summary">&nbsp;</div>
       </div>
-      <button class="btn-primary btn-icon" id="btn-add-secret">${icon('plus', 14)} Add secret</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn-ghost btn-icon" id="btn-import-env" title="Import secrets from .env files">${icon('env', 14)} Import .env</button>
+        <button class="btn-primary btn-icon" id="btn-add-secret">${icon('plus', 14)} Add secret</button>
+      </div>
     </div>
     <div id="service-strip" class="service-strip"></div>
     <div class="toolbar">
@@ -229,6 +233,7 @@ export async function renderCredentials(root: HTMLElement, profileId: string) {
     renderGrid();
   }));
   root.querySelector('#btn-add-secret')?.addEventListener('click', () => openAddModal(profileId, refresh));
+  root.querySelector('#btn-import-env')?.addEventListener('click', () => openEnvImport(profileId, refresh));
 
   await refresh();
 }

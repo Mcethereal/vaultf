@@ -49,6 +49,7 @@ import { registerLiveRoutes } from './live.js';
 import { registerConnectRoutes } from '../connect/routes.js';
 import { registerHubRoutes } from '../hub/routes.js';
 import { registerWorkRoutes } from '../work/routes.js';
+import { registerImportRoutes } from '../import/routes.js';
 import type { Request, Response } from 'express';
 import type { CreateSecretInput, UpdateSecretInput } from '../shared/types.js';
 
@@ -227,6 +228,8 @@ r.delete('/api/secrets/:id', requireUiAuth, wrap(async (req, res) => {
   await writeAudit({ profile_id: s.profile_id, item_id: s.id, item_label: s.label, action: 'delete', caller: 'ui', ip: req.callerIp });
   ok(res, { deleted: true });
 }));
+
+registerImportRoutes(r);
 
 // ─── Agent Keys ───────────────────────────────────────────────────────────────
 
