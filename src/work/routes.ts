@@ -7,6 +7,7 @@ import { writeAudit } from '../server/audit.js';
 import { redactText } from '../shared/redact.js';
 import { WorkError, createProject, deleteProject, listProjects } from './projects.js';
 import { breakLock, listLocks } from './locks.js';
+import { listWorktreeRecords, removeWorktree, worktreeState } from './worktrees.js';
 
 function ok<T>(res: Response, data: T, status = 200) { res.status(status).json({ ok: true, data }); }
 function wrap(fn: (req: Request, res: Response) => Promise<void>) {
@@ -32,6 +33,18 @@ export function registerWorkRoutes(r: Router): void {
     deleteProject(id);
     await writeAudit({ profile_id: null, item_id: id, item_label: `project: removed ${id}`, action: 'project_update', caller: 'ui', ip: req.callerIp });
     ok(res, { deleted: true });
+  }));
+
+  r.get('/api/worktrees', requireUiAuth, wrap(async (req, res) => {
+    const project = req.query['project'] ? String(req.query['project']) : undefined;
+    ok(res, await Promise.all(listWorktreeRecords(project ? { project } : {}).map(worktreeState)));
+  }));
+
+  r.delete('/api/worktrees/:id', requireUiAuth, wrap(async (req, res) => {
+    const id = String(req.params['id']);
+    const out = await removeWorktree({ id: null, owner: true }, id, { force: req.query['force'] === 'true' });
+    await writeAudit({ profile_id: null, item_id: id, item_label: 'worktree: owner removed', action: 'worktree_remove', caller: 'ui', ip: req.callerIp });
+    ok(res, out);
   }));
 
   r.get('/api/locks', requireUiAuth, wrap(async (req, res) => {

@@ -13,6 +13,8 @@ import {
 } from './store.js';
 import { LIMITS } from './types.js';
 import { BOARD_HOW_TO } from './guide.js';
+import { createWorktree } from '../work/worktrees.js';
+import { wtView } from '../work/mcp-tools.js';
 import type { BoardItem, Viewer } from './types.js';
 
 type Agent = Viewer & { kind: 'agent' };
@@ -233,13 +235,23 @@ export function registerBoardTools(server: McpServer): void {
 
   server.tool(
     'vaultf_board_claim',
-    `${WHAT} Claim an open task addressed to you, to any agent or to one of your skills, so no other agent starts it. Read its thread first (vaultf_board_read) for handoff notes and artifacts. Then do the work and call vaultf_board_update with done or failed.`,
-    { scoped_token: z.string(), id: z.string() },
-    async ({ scoped_token, id }) => {
+    `${WHAT} Claim an open task addressed to you, to any agent or to one of your skills, so no other agent starts it. Read its thread first (vaultf_board_read) for handoff notes and artifacts. Then do the work and call vaultf_board_update with done or failed. worktree: true also gives you your own git worktree for the task (its project needs a repo_path).`,
+    { scoped_token: z.string(), id: z.string(), worktree: z.boolean().optional().describe('Also create (or reuse) your git worktree for this task.') },
+    async ({ scoped_token, id, worktree }) => {
       const a = await auth(scoped_token); if (!('kind' in a)) return a;
       try {
         const item = claimItem(a, id);
         await writeAudit({ profile_id: null, item_id: item.id, item_label: `board: claimed (from ${item.from})`, action: 'board_claim', caller: a.name, ip: '127.0.0.1' });
+        if (worktree) {
+          // The claim stands even if git fails: say why, the agent can retry with vaultf_worktree_create
+          try {
+            const { worktree: w, created } = await createWorktree({ id: a.id, name: a.name }, { project: item.project, task_id: item.id });
+            if (created) await writeAudit({ profile_id: null, item_id: w.id, item_label: `worktree: ${w.branch}`, action: 'worktree_create', caller: a.name, ip: '127.0.0.1' });
+            return json({ note: UNTRUSTED_NOTE, item: view(item), worktree: wtView(w) });
+          } catch (e) {
+            return json({ note: UNTRUSTED_NOTE, item: view(item), worktree_error: e instanceof Error ? e.message : 'Could not create the worktree' });
+          }
+        }
         return json({ note: UNTRUSTED_NOTE, item: view(item) });
       } catch (e) { return fail(e); }
     },

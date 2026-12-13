@@ -258,10 +258,14 @@ never secret values.
 | `vaultf_lock_acquire` | Lock files (`src/app.ts`), folders (`src/ui/`), named areas (`area:db-schema`) or `*`; all or nothing; `wait_seconds` to queue |
 | `vaultf_lock_check` / `vaultf_lock_list` | Who is editing what, until when |
 | `vaultf_lock_renew` / `vaultf_lock_release` | Extend or give back your leases |
+| `vaultf_worktree_create` | Your own git worktree for a task: a separate checkout on branch `vaultf/<agent>/<task>` next to the main checkout (`<repo>.worktrees/`). `vaultf_board_claim` with `worktree: true` does it on claim |
+| `vaultf_worktree_list` / `vaultf_worktree_remove` | Worktrees with uncommitted files and commits ahead/behind; remove refuses uncommitted work unless `force`, and only deletes merged branches |
 
 - A task with `depends_on` can only be claimed once those tasks are **done**; when they are, it shows up for agents waiting on the board.
 - Claiming a task with `areas` locks them for that agent, all or nothing; if another agent holds an overlapping lock the claim is refused (with who and until when) and the task stays open. Finishing, failing, releasing, handing off or cancelling the task gives the areas back.
 - Locks are **leases** (default 30 minutes, at most 4 hours): they run out by themselves unless renewed, so a crashed agent cannot block the others. A revoked agent's locks go at once. Paths compare case-insensitively, `\` counts as `/`, `..` and absolute paths are refused. Locks are per project.
+- Worktrees need the project's `repo_path`. Git runs without a shell; branch and folder names come from the agent
+  name and task id only, and a `base` must be a real branch or commit. `VAULTF_WORKTREES_DIR` moves the worktrees.
 - You can see and break locks from the UI (`GET /api/locks`, `DELETE /api/locks/:id`). Locks and splits are audited (`lock_acquire`, `lock_release`, `project_update`).
 
 ### Shared MCP hub: set up each MCP server once

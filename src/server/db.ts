@@ -181,6 +181,19 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_locks_project ON locks(project_id);
 
+    -- Per-agent git worktrees (one per agent per task).
+    CREATE TABLE IF NOT EXISTS worktrees (
+      id         TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      agent_id   TEXT NOT NULL,
+      agent_name TEXT NOT NULL,
+      task_id    TEXT,
+      branch     TEXT NOT NULL,
+      path       TEXT NOT NULL,
+      base       TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
     -- Shared MCP hub: the owner's other MCP servers, proxied for agents.
     -- config (command, args, URL, env/header bindings) is ENCRYPTED; bindings
     -- point at vault secrets by id. tools_cache is the upstream's last tool

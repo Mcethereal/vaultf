@@ -10,6 +10,8 @@ import { writeAudit } from '../server/audit.js';
 import { WorkError, createProject, listProjects } from './projects.js';
 import { LOCK_LIMITS, acquireLocksWaiting, findConflicts, listLocks, releaseLocks, renewLocks } from './locks.js';
 import type { Lock } from './locks.js';
+import { createWorktree, listWorktreeRecords, removeWorktree, worktreeState } from './worktrees.js';
+import type { WorktreeState } from './worktrees.js';
 
 function text(t: string, isError = false) {
   return { content: [{ type: 'text' as const, text: t }], ...(isError ? { isError: true } : {}) };
@@ -34,7 +36,73 @@ const lockView = (l: Lock, me?: string) => ({
 
 const PATHS_HELP = 'Paths relative to the project root: a file ("src/app.ts"), a folder and everything in it ("src/ui/"), a named area ("area:db-schema"), or "*" for the whole project.';
 
+export const wtView = (w: WorktreeState) => ({
+  id: w.id, project: w.project, agent: w.agent, ...(w.task_id ? { task_id: w.task_id } : {}),
+  path: w.path, branch: w.branch, base: w.base, exists: w.exists, head: w.head,
+  changed_files: w.changed_files, ahead: w.ahead, behind: w.behind, created_at: iso(w.created_at),
+});
+
 export function registerWorkTools(server: McpServer): void {
+  server.tool(
+    'vaultf_worktree_create',
+    [
+      'Get your own git worktree of a project: a separate checkout on its own branch (vaultf/<you>/<task>), next to the main checkout, so you never share files, the index or uncommitted changes with another agent.',
+      'Pass task_id to tie it to a board task (asking again returns the same worktree). Work and commit there; the branch keeps your commits for the owner or lead to review and merge.',
+      'The project needs a repo_path (vaultf_project_create).',
+    ].join(' '),
+    {
+      scoped_token: z.string(),
+      project: z.string().optional().describe('Project id (default "default").'),
+      task_id: z.string().optional(),
+      base: z.string().optional().describe('Branch or commit to start from. Default: the branch checked out in the main checkout.'),
+    },
+    async ({ scoped_token, project, task_id, base }) => {
+      const c = await auth(scoped_token); if ('content' in c) return c;
+      try {
+        const { worktree, created } = await createWorktree({ id: c.agent_id, name: c.agent_name }, { project, task_id, base });
+        if (created) await writeAudit({ profile_id: null, item_id: worktree.id, item_label: `worktree: ${worktree.branch}`, action: 'worktree_create', caller: c.agent_name, ip: '127.0.0.1' });
+        return json({ created, worktree: wtView(worktree), next: `Work in ${worktree.path} (cd there). Commit on ${worktree.branch}; do not push or merge unless the task says so.` });
+      } catch (e) { return fail(e); }
+    },
+  );
+
+  server.tool(
+    'vaultf_worktree_list',
+    'List agent worktrees with their branch, uncommitted changes and commits ahead/behind their base. Filter by project, task, or only yours.',
+    {
+      scoped_token: z.string(),
+      project: z.string().optional(),
+      task_id: z.string().optional(),
+      mine: z.boolean().optional(),
+    },
+    async ({ scoped_token, project, task_id, mine }) => {
+      const c = await auth(scoped_token); if ('content' in c) return c;
+      try {
+        const list = listWorktreeRecords({ ...(project ? { project } : {}), ...(task_id ? { task_id } : {}), ...(mine ? { agent_id: c.agent_id } : {}) });
+        return json({ worktrees: (await Promise.all(list.map(worktreeState))).map(wtView) });
+      } catch (e) { return fail(e); }
+    },
+  );
+
+  server.tool(
+    'vaultf_worktree_remove',
+    'Remove one of your worktrees once its work is committed (and merged, or no longer needed). Refuses uncommitted changes unless force. Keeps the branch unless delete_branch, which only deletes it if it is merged.',
+    {
+      scoped_token: z.string(),
+      id: z.string(),
+      force: z.boolean().optional(),
+      delete_branch: z.boolean().optional(),
+    },
+    async ({ scoped_token, id, force, delete_branch }) => {
+      const c = await auth(scoped_token); if ('content' in c) return c;
+      try {
+        const r = await removeWorktree({ id: c.agent_id }, id, { force, delete_branch });
+        await writeAudit({ profile_id: null, item_id: id, item_label: `worktree: removed${r.branch_deleted ? ' + branch' : ''}`, action: 'worktree_remove', caller: c.agent_name, ip: '127.0.0.1' });
+        return json(r);
+      } catch (e) { return fail(e); }
+    },
+  );
+
   server.tool(
     'vaultf_project_list',
     'List the projects agents work on together through VaultF (usually one per git repository). Tasks, locks and shared memory belong to a project; "default" always exists.',
