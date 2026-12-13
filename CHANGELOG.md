@@ -5,6 +5,7 @@ All notable changes to VaultF. The format follows [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- **`credential_request` MCP tool**: agents call an HTTP API with a stored key without ever seeing it. Per-credential host allowlist and auth placement (header template or query parameter) set in Credentials → Agent API access, with presets for common services. Owner approves each agent once per credential (Agents → API access requests). Redirects off the allowlist are refused, the key is scrubbed from every output, and every call is audited. Images in responses (Gemini `inlineData`, OpenAI `b64_json`, `image/*`) come back as MCP image content and are saved to `VAULTF_OUTPUT_DIR`.
 - **Providers**: 32 services recognised from the name, URL, tag or a Service picker, with their logos (Simple Icons, CC0).
 - **Credentials**: service chips with counts and a "By service" view, so several accounts per service sit together.
 - **Connectors**: 13 new services (DigitalOcean, Hetzner, GitLab, Docker Hub, OpenRouter, Hugging Face, Slack, Telegram, Resend, Stripe, Notion, Linear), search, and "saved" counts.

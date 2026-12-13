@@ -106,5 +106,23 @@ function runMigrations(db: Database.Database): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_mail_drafts_mailbox ON mail_drafts(mailbox_id);
+
+    -- Owner approvals for vault-proxied API calls (credential_request), one per
+    -- agent key + credential. No secret material is stored here.
+    CREATE TABLE IF NOT EXISTS api_grants (
+      id           TEXT PRIMARY KEY,
+      secret_id    TEXT NOT NULL REFERENCES secrets(id) ON DELETE CASCADE,
+      profile_id   TEXT NOT NULL,
+      agent_id     TEXT NOT NULL REFERENCES agent_keys(id) ON DELETE CASCADE,
+      agent_name   TEXT NOT NULL,
+      status       TEXT NOT NULL DEFAULT 'pending',  -- pending | approved | denied
+      requested_at INTEGER NOT NULL,
+      decided_at   INTEGER,
+      last_used_at INTEGER,
+      use_count    INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (secret_id, agent_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_api_grants_status ON api_grants(status);
   `);
 }

@@ -23,6 +23,7 @@ import { agentAuth, verifyAgentToken } from '../server/auth.js';
 import type { AgentClaims } from '../server/auth.js';
 import { registerMailTools } from '../mail/mcp-tools.js';
 import { isMailEnabled } from '../mail/http.js';
+import { registerProxyTools } from '../proxy/mcp-tools.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
@@ -310,11 +311,16 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
       if (!claims.can_write) return unauthorized('This agent key is read-only. Generate a new key with write permission from the VaultF UI.');
 
       const { createSecret: createSec } = await import('../server/secrets.js');
-      const s = createSec({ profile_id, category, label, value, metadata: (metadata ?? {}) as never });
+      // API access settings are the owner's to set: an agent cannot allowlist hosts for a key
+      const { api_access: _ignored, ...safeMeta } = (metadata ?? {}) as Record<string, unknown>;
+      const s = createSec({ profile_id, category, label, value, metadata: safeMeta as never });
       await writeAudit({ profile_id, item_id: s.id, item_label: s.label, action: 'create', caller: claims.agent_name, ip: '127.0.0.1' });
       return json({ id: s.id, label: s.label, category: s.category });
     },
   );
+
+  // ── credential_request (vault-proxied API calls) ──────────────────────────
+  registerProxyTools(server);
 
   // ── mail_* (opt-in: MAIL_ENABLED=true) ───────────────────────────────────
   if (isMailEnabled()) registerMailTools(server);
