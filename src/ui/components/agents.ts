@@ -2,18 +2,55 @@ import * as api from '../client.js';
 import { toast } from './toast.js';
 import { escHtml } from '../app.js';
 import type { AgentKey, AgentKeyCreated } from '../../shared/types.js';
+import { icon } from '../icons.js';
+
+type ToolDef = { name: string; ic: Parameters<typeof icon>[0]; desc: string; write?: boolean; color: string };
+
+/** What an agent can call. Kept in step with src/mcp/server.ts and src/mail/mcp-tools.ts. */
+const VAULT_TOOLS: ToolDef[] = [
+  { name: 'authenticate',        ic: 'fingerprint', color: '#6366f1', desc: 'Trade the agent key for a 6-hour scoped token. Only works while unlocked.' },
+  { name: 'list_accounts',       ic: 'layers',      color: '#8b5cf6', desc: 'Every account grouped by service: two Cloudflares, three GitHubs. No values.' },
+  { name: 'list_profiles',       ic: 'profile',     color: '#0ea5e9', desc: 'Profiles this key may read.' },
+  { name: 'list_secrets',        ic: 'list',        color: '#14b8a6', desc: 'Labels and metadata, filter by type or service. No values.' },
+  { name: 'get_secret',          ic: 'key',         color: '#f59e0b', desc: 'One decrypted value by id. Audited.' },
+  { name: 'get_secret_by_label', ic: 'search',      color: '#f97316', desc: 'Find by name, partial and case-insensitive. Audited.' },
+  { name: 'get_context',         ic: 'note',        color: '#eab308', desc: 'Load the profile\'s notes as agent instructions.' },
+  { name: 'list_mcp_servers',    ic: 'mcp',         color: '#a855f7', desc: 'MCP server configs stored in the profile.' },
+  { name: 'create_secret',       ic: 'plus',        color: '#ef4444', desc: 'Save a new secret.', write: true },
+];
+
+const MAIL_TOOLS: ToolDef[] = [
+  { name: 'mail_list_mailboxes', ic: 'inbox',     color: '#e11d48', desc: 'Connected mailboxes. Never their tokens.' },
+  { name: 'mail_search',         ic: 'search',    color: '#e11d48', desc: 'List or search a folder. Marked untrusted.' },
+  { name: 'mail_read',           ic: 'mail-open', color: '#e11d48', desc: 'One message as inert text.' },
+  { name: 'mail_draft',          ic: 'pencil',    color: '#e11d48', desc: 'Save a draft and get its content hash.', write: true },
+  { name: 'mail_send',           ic: 'send',      color: '#e11d48', desc: 'Send a saved draft exactly as shown, after you say so.', write: true },
+  { name: 'mail_label / move / archive', ic: 'archive', color: '#e11d48', desc: 'Low-risk triage.', write: true },
+];
+
+function toolCard(t: ToolDef): string {
+  return `<div class="tool-card">
+    <span class="brand-tile" style="width:32px;height:32px;--brand:${t.color}">${icon(t.ic, 15)}</span>
+    <div><code>${escHtml(t.name)}</code><span class="tool-tag ${t.write ? 'write' : 'read'}">${t.write ? 'write' : 'read'}</span>
+    <p>${escHtml(t.desc)}</p></div>
+  </div>`;
+}
 
 export async function renderAgents(root: HTMLElement) {
   root.innerHTML = `<div class="page">
     <div class="page-header">
-      <div class="page-title">Agent Keys</div>
-      <button class="btn-primary" id="btn-new-agent">+ New agent key</button>
+      <div>
+        <div class="page-title">Agents</div>
+        <div class="page-subtitle">Agent keys let Claude, Cursor, Kiro and others read the profiles you allow, only while the vault is unlocked.</div>
+      </div>
+      <button class="btn-primary btn-icon" id="btn-new-agent">${icon('plus', 14)} New agent key</button>
     </div>
-    <p class="text-muted text-sm" style="margin-bottom:16px">
-      Agent keys let AI agents (Claude Code, Cursor, Kiro and others) read the profiles you allow, only while the vault is unlocked.
-      Each key is shown once, so store it in the agent's MCP config right away.
-    </p>
     <div id="agents-list"></div>
+
+    <div class="section-title">Tools your agents get</div>
+    <div class="tool-grid">${VAULT_TOOLS.map(toolCard).join('')}</div>
+    <div class="section-title">Mail tools <span style="text-transform:none;letter-spacing:0;font-weight:500">(when MAIL_ENABLED=true)</span></div>
+    <div class="tool-grid">${MAIL_TOOLS.map(toolCard).join('')}</div>
   </div>`;
 
   const listEl = root.querySelector<HTMLElement>('#agents-list')!;
@@ -26,18 +63,23 @@ export async function renderAgents(root: HTMLElement) {
 
   function renderList() {
     if (!agents.length) {
-      listEl.innerHTML = `<p class="text-muted">No agent keys yet.</p>`;
+      listEl.innerHTML = `<div class="empty-state empty-hero" style="padding:36px 24px">
+        <div class="empty-art">${icon('robot', 28)}</div>
+        <div class="empty-title">No agents connected yet</div>
+        <div class="empty-desc">Create a key, then on Windows double-click <code>connect-claude.bat</code> and paste it. Other agents: run <code>npm run vaultf -- mcp-config</code> for a ready-to-paste config.</div>
+      </div>`;
       return;
     }
     listEl.innerHTML = agents.map(a => {
       const revoked = a.revoked_at !== null;
       return `
         <div class="agent-row" style="${revoked ? 'opacity:0.5' : ''}">
+          <span class="brand-tile" style="width:34px;height:34px;--brand:${revoked ? '#9ca3af' : '#6366f1'}">${icon('robot', 16)}</span>
           <div class="agent-name" style="flex:1">${escHtml(a.name)}</div>
           <div>
             ${a.profiles.map(p => `<span class="badge badge-credential" style="margin-right:4px;font-size:11px">${p === '*' ? 'all profiles' : escHtml(p)}</span>`).join('')}
           </div>
-          <span class="badge ${a.can_write ? 'badge-mcp' : 'badge-env'}">${a.can_write ? '✏️ read-write' : '👁 read-only'}</span>
+          <span class="badge ${a.can_write ? 'badge-mcp' : 'badge-env'}">${a.can_write ? `${icon('pencil', 11)}&nbsp;read-write` : `${icon('eye', 11)}&nbsp;read-only`}</span>
           <span class="agent-status text-muted">${a.last_used_at ? `Last used ${timeAgo(a.last_used_at)}` : 'Never used'}</span>
           ${!revoked
             ? `<button class="btn-danger btn-sm" data-revoke="${a.id}">Revoke</button>`

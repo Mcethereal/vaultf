@@ -1,36 +1,68 @@
+<p align="center">
+  <img src=".github/assets/banner.svg" alt="VaultF: every account your agents need, encrypted, local, unlocked only by you" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Mcethereal/vaultf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Mcethereal/vaultf/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-6366F1">
+  <img alt="Node 22+" src="https://img.shields.io/badge/node-%E2%89%A522-8B5CF6">
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-server-06B6D4">
+  <img alt="Local only" src="https://img.shields.io/badge/network-127.0.0.1%20only-10B981">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#connecting-an-ai-agent-via-mcp">Connect an agent</a> ·
+  <a href="#mcp-tools">MCP tools</a> ·
+  <a href="#cli">CLI</a> ·
+  <a href="#security">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
 # VaultF
 
-> **Local-first encrypted credential vault for AI agents.**  
-> Store API keys, tokens, MCP configs, and agent context. Agents read from it over MCP — but only while you've unlocked it.
+> **Local-first encrypted credential vault for AI agents.**
+> Two Cloudflare accounts, three GitHub logins, a stack of Zoho mailboxes: keep them all in one vault, grouped by profile and service. Agents read them over MCP, only while you have it unlocked.
 
 No cloud. No telemetry. Everything stays on your machine, encrypted at rest.
 The only outbound connections are ones you turn on yourself (the optional mail module, Zoho hosts only).
+
+| | |
+|---|---|
+| 🔐 **Encrypted by default** | Argon2id key derivation, every field sealed with XSalsa20-Poly1305. The key lives in memory and is gone on lock. |
+| 🧩 **Many accounts per service** | Profiles (Work, Clients, Personal) hold as many accounts per provider as you need. VaultF recognises 30+ services and shows their logos. |
+| 🤖 **Built for agents** | An MCP server with `list_accounts`, `get_secret_by_label`, `get_context` and opt-in mail tools. Scoped, expiring, audited. |
+| 🧰 **UI, CLI and MCP** | A polished web UI, a `vaultf` CLI (`doctor`, `mcp-config`), and one-click Claude Desktop setup on Windows. |
+| 📜 **Audit everything** | Every read is logged with caller and label. Never the value. |
+
+### See it in 30 seconds
+
+Set a passphrase, add two Cloudflare accounts and a GitHub token from Connectors, see them grouped by service, then create a key for Claude Desktop. (Demo data, sped up.)
+
+<p align="center">
+  <img src=".github/assets/setup-demo.gif" alt="Setup walkthrough: initialise the vault, add accounts from Connectors, group by service, create an agent key" width="100%">
+</p>
+
+<details>
+<summary><b>More screenshots</b></summary>
+
+| Accounts grouped by service | 25 connectors | Agents and their tools |
+|---|---|---|
+| ![Credentials grouped by service](.github/assets/screenshot-credentials.png) | ![Connectors](.github/assets/screenshot-connectors.png) | ![Agents](.github/assets/screenshot-agents.png) |
+
+</details>
 
 ---
 
 ## How it works
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                      Your Machine                        │
-│                                                          │
-│  ┌──────────────┐    passphrase     ┌────────────────┐  │
-│  │  You (owner) │ ──────────────→   │   VaultF API   │  │
-│  └──────────────┘                   │  127.0.0.1:4737│  │
-│                                     └───────┬────────┘  │
-│  ┌──────────────┐   agent_key               │           │
-│  │  AI Agent    │ ──────────────→  scoped   │           │
-│  │ (Freebuff,   │   + session_token  JWT    │           │
-│  │  Antigravity)│ ←────────────── 6h expiry │           │
-│  └──────────────┘                           │           │
-│                                     ┌───────▼────────┐  │
-│                                     │  vault.db      │  │
-│                                     │  (encrypted)   │  │
-│                                     │  %LOCALAPPDATA%│  │
-│                                     │  \VaultF\      │  │
-│                                     └────────────────┘  │
-└─────────────────────────────────────────────────────────┘
-```
+<p align="center">
+  <img src=".github/assets/architecture.svg" alt="You unlock the local VaultF server with your passphrase; agents present a key and get a scoped, expiring token that only reads what the key allows" width="100%">
+</p>
+
+1. **You unlock** the vault in the web UI. The key is derived from your passphrase and kept in memory only.
+2. **An agent authenticates** with its agent key and gets a scoped token (6 hours) for the profiles that key allows.
+3. **Every read is audited**: who, which profile, which label. Never the value.
 
 **Key rule:** vault locked → agents get zero access, regardless of key validity.
 
@@ -59,52 +91,11 @@ After setup, use **`run.bat`** or **`./run.sh`** to start any time.
 > ```
 
 Open **http://127.0.0.1:4738**, set your passphrase, name your first profile.
+Then add accounts from **Connectors**, create a key under **Agents**, and check everything with:
 
----
-
-## Project structure
-
+```bash
+npm run vaultf -- doctor
 ```
-src/
-├── server/          Express API
-│   ├── auth.ts      Unlock, lock, agent auth, change passphrase
-│   ├── crypto.ts    Argon2id key derivation, XSalsa20-Poly1305 encryption
-│   ├── session.ts   In-memory key holder, auto-lock timer
-│   ├── db.ts        SQLite schema and migrations
-│   ├── profiles.ts  Profile CRUD
-│   ├── secrets.ts   Secret CRUD with per-field encryption
-│   ├── audit.ts     Append-only audit log
-│   ├── routes.ts    All REST endpoints
-│   └── middleware.ts Loopback guard, rate limiter, auth guards
-├── mcp/
-│   ├── server.ts    MCP tool definitions (8 tools)
-│   └── stdio.ts     stdio transport entry point
-├── ui/              Vite SPA — vanilla TypeScript
-│   ├── app.ts       Layout, routing, sidebar, topbar
-│   ├── client.ts    Typed fetch wrapper
-│   ├── icons.ts     Inline SVG icon library
-│   └── components/  unlock, credentials, connectors, agents, audit, docs, settings
-└── shared/
-    └── types.ts     Shared TypeScript interfaces
-
-scripts/
-└── patch-sodium.mjs Patches libsodium ESM exports on postinstall
-
-tests/               Vitest test suites (26 tests)
-```
-
----
-
-## Secret types
-
-| Type | Use for |
-|---|---|
-| **Credential** | API keys, tokens, passwords, OAuth, SSH keys, database URLs |
-| **Env Var** | Environment variables (`VAR_NAME=value`) |
-| **Note / Context** | Free-text or markdown — load as agent instructions |
-| **MCP Server** | MCP server configs (command + args + env) |
-| **File / Cert** | File paths, PEM certificates, config snippets |
-| **Mailbox** | Mail OAuth refresh token. **Agent-opaque**: no tool or route ever returns it. Managed on the Mail page. |
 
 ---
 
@@ -127,7 +118,7 @@ It finds Claude Desktop's config (normal and Microsoft Store installs), backs it
 keeps your other servers and checks the key. Then fully quit and reopen Claude Desktop.
 (Elsewhere: `node scripts/connect-claude.mjs`.)
 
-**Any other agent:** add this to its MCP config:
+**Any other agent:** `npm run vaultf -- mcp-config --client cursor` (or `vscode`, `codex`) prints the entry with the right path. Or add this to its MCP config:
 ```json
 {
   "mcpServers": {
@@ -146,6 +137,9 @@ keeps your other servers and checks the key. Then fully quit and reopen Claude D
 ```js
 // Authenticate — reads VAULTF_AGENT_KEY from env
 const { scoped_token } = await mcp.call("vaultf", "authenticate", {});
+
+// Which Cloudflare accounts can I use? (no values returned)
+const accounts = await mcp.call("vaultf", "list_accounts", { scoped_token, provider: "cloudflare" });
 
 // Find by name (partial match, case-insensitive)
 const secret = await mcp.call("vaultf", "get_secret_by_label", {
@@ -171,7 +165,8 @@ If you changed `VAULT_DATA_DIR` or `PORT`, set the same values in the agent's `e
 |---|---|
 | `authenticate` | `{ scoped_token, profiles, expires_at }` |
 | `list_profiles` | Profiles this agent can access |
-| `list_secrets` | Secret summaries — no values |
+| `list_accounts` | Accounts grouped by service across your profiles (e.g. every Cloudflare account) — no values |
+| `list_secrets` | Secret summaries, filter by `category` or `provider` — no values |
 | `get_secret` | Decrypted secret by ID |
 | `get_secret_by_label` | Decrypted secret by partial name match |
 | `get_context` | All Note/Context items for a profile |
@@ -208,6 +203,44 @@ Free Zoho plans have no IMAP, so VaultF uses the Zoho Mail REST API with one Sel
 4. In VaultF → Mail → **Add mailbox**, paste the email, region, client ID, client secret and code. VaultF exchanges the code, checks the connection, and stores the refresh token encrypted.
 
 Regions: `com`, `eu`, `in`, `com.au`, `jp`, `ca`, `sa`, `uk`.
+
+---
+
+## CLI
+
+```bash
+npm run vaultf -- status            # server up? vault unlocked?
+npm run vaultf -- doctor            # checks Node, server, bridge, Claude Desktop config, with fixes
+npm run vaultf -- mcp-config -c cursor   # ready-to-paste config: claude | cursor | vscode | codex
+npm run vaultf -- providers         # services VaultF recognises
+```
+
+After `npm run build:server` (or `npm link`) the same commands run as `vaultf ...`. The CLI never touches secret values or your passphrase.
+
+---
+
+## Supported services
+
+Any secret works. These services are recognised automatically (from the name, URL, tag or the Service picker), so they get their logo, group together, and show up in `list_accounts`. Most have a ready-made connector with the right fields and a link to the token page.
+
+<p align="center">
+  <img src=".github/assets/services.svg" alt="Services VaultF recognises" width="100%">
+</p>
+
+Missing one? It's a one-line change, see [Adding a provider](CONTRIBUTING.md#adding-a-provider-logo-grouping-connector).
+
+---
+
+## Secret types
+
+| Type | Use for |
+|---|---|
+| **Credential** | API keys, tokens, passwords, OAuth, SSH keys, database URLs |
+| **Env Var** | Environment variables (`VAR_NAME=value`) |
+| **Note / Context** | Free-text or markdown — load as agent instructions |
+| **MCP Server** | MCP server configs (command + args + env) |
+| **File / Cert** | File paths, PEM certificates, config snippets |
+| **Mailbox** | Mail OAuth refresh token. **Agent-opaque**: no tool or route ever returns it. Managed on the Mail page. |
 
 ---
 
@@ -248,46 +281,6 @@ MAIL_ENABLED=false        # true = turn on the mail module (outbound to Zoho onl
 
 ---
 
-## Tests
-
-```bash
-npm test
-```
-
-| Suite | Covers |
-|---|---|
-| `crypto.test.ts` | Encrypt/decrypt, wrong key, zeroed key, tampered data |
-| `profile-isolation.test.ts` | Agent scoped to profile A cannot read profile B |
-| `audit.test.ts` | Every read logged; values never in log |
-| `agent-auth.test.ts` | Locked vault rejects all auth; token invalid after lock |
-| `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
-| `mail.test.ts` | Mail tokens never reach agents; profile isolation; write policy; send only with the shown hash, once; UI-approval mode; allowlist and rate limit; injected email causes no send; Zoho-only hosts; audit has no content; lock drops access |
-
----
-
-## Codebase map (graphify)
-
-The repo ships a pre-built knowledge graph in `graphify-out/` for contributors:
-
-```bash
-# Open interactive visualization (382 nodes, 873 edges, 17 communities)
-start graphify-out/graph.html          # Windows
-open  graphify-out/graph.html          # Mac
-
-# Or read the plain-text report
-cat graphify-out/GRAPH_REPORT.md
-```
-
-**God nodes** (most connected — the core abstractions):
-`getDb()` · `toast()` · `req()` · `escHtml()` · `initVault()` · `buildMcpServer()` · `writeAudit()` · `agentAuth()`
-
-**Communities:**
-Auth & Audit · Crypto & Key Derivation · MCP Server & Tools · Express Server · UI Core · Session Management · Profile & Secret CRUD · API Routes · Test Suites
-
-Rebuild after major changes: `pip install graphifyy && python graphify-out/run_detect.py && python graphify-out/run_ast.py && python graphify-out/run_build.py && python graphify-out/run_label.py && python graphify-out/run_html.py`
-
----
-
 ## Data location
 
 | Platform | Path |
@@ -302,7 +295,77 @@ The data directory is never inside the repository. `.gitignore` excludes `*.db`,
 
 ---
 
+## Project structure
+
+<details>
+<summary>Show the source tree</summary>
+
+```
+src/
+├── server/          Express API
+│   ├── auth.ts      Unlock, lock, agent auth, change passphrase
+│   ├── crypto.ts    Argon2id KDF + XSalsa20-Poly1305 field sealing
+│   ├── session.ts   In-memory key holder, auto-lock timer
+│   ├── db.ts        SQLite schema and migrations
+│   ├── profiles.ts  Profile CRUD
+│   ├── secrets.ts   Secret CRUD with per-field encryption
+│   ├── audit.ts     Append-only audit log
+│   ├── routes.ts    All REST endpoints
+│   └── middleware.ts Loopback guard, rate limiter, auth guards
+├── mcp/
+│   ├── server.ts    MCP tool definitions (9 vault tools + mail tools)
+│   └── stdio.ts     stdio bridge to the running server
+├── cli/             `vaultf` command: status, doctor, mcp-config, providers
+├── mail/            Opt-in mail module (Zoho REST)
+├── ui/              Vite SPA — vanilla TypeScript
+│   ├── app.ts       Layout, routing, sidebar, topbar
+│   ├── client.ts    Typed fetch wrapper
+│   ├── icons.ts     Inline SVG icon library
+│   ├── logo.ts, brand.ts, brands.ts  Logo and provider logos
+│   └── components/  unlock, credentials, connectors, mail, agents, audit, docs, settings
+└── shared/
+    ├── types.ts     Shared TypeScript interfaces
+    └── providers.ts Provider registry + detection (Cloudflare, GitHub, Zoho...)
+
+scripts/
+├── patch-sodium.mjs   Patches libsodium ESM exports on postinstall
+├── connect-claude.mjs Adds VaultF to Claude Desktop
+├── gen-brands.mjs     Regenerates provider logos from Simple Icons (CC0)
+├── check-bat.mjs      CI guard: .bat files stay ASCII + CRLF
+└── readme-art.ts      Redraws the README banner, diagram and services wall
+
+.github/assets/      Logo, banner, diagrams, screenshots, setup GIF
+
+tests/               Vitest test suites
+```
+
+</details>
+
+---
+
+## Tests
+
+```bash
+npm test
+```
+
+| Suite | Covers |
+|---|---|
+| `crypto.test.ts` | Encrypt/decrypt, wrong key, zeroed key, tampered data |
+| `profile-isolation.test.ts` | Agent scoped to profile A cannot read profile B |
+| `audit.test.ts` | Every read logged; values never in log |
+| `agent-auth.test.ts` | Locked vault rejects all auth; token invalid after lock |
+| `providers.test.ts` | Provider detection; `list_accounts` groups across allowed profiles only, never returns values |
+| `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
+| `mcp-http.test.ts` | The `/mcp` endpoint over Streamable HTTP: no session token, no access |
+| `mail.test.ts` | Mail tokens never reach agents; profile isolation; write policy; send only with the shown hash, once; UI-approval mode; allowlist and rate limit; injected email causes no send; Zoho-only hosts; audit has no content; lock drops access |
+
+---
+
 ## Dependencies
+
+<details>
+<summary>Nine runtime dependencies, no native build tools</summary>
 
 | Package | Purpose |
 |---|---|
@@ -316,10 +379,36 @@ The data directory is never inside the repository. `.gitignore` excludes `*.db`,
 | `libsodium-wrappers-sumo` | XSalsa20-Poly1305 field encryption — WebAssembly |
 | `uuid` | IDs |
 
+</details>
+
+---
+
+## Codebase map (graphify)
+
+The repo ships a [graphify](https://pypi.org/project/graphifyy/) knowledge graph of the code in `graphify-out/` (762 nodes, 1,892 edges, 34 communities), so you or your coding agent can find your way around fast:
+
+```bash
+start graphify-out/graph.html        # Windows: interactive map
+open  graphify-out/graph.html        # macOS
+cat graphify-out/GRAPH_REPORT.md     # plain-text report: god nodes, communities, freshness
+```
+
+Refresh it after code changes (no API cost): `pip install graphifyy && graphify update .`
+
+---
+
+## Contributing
+
+Issues and PRs are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). Security problems go to a private advisory, see [SECURITY.md](SECURITY.md).
+
+---
+
+## Credits
+
+Provider logos come from [Simple Icons](https://simpleicons.org) (CC0-1.0). Trademarks belong to their owners and are shown only to identify the service a credential belongs to.
+
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE).  
-Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).  
-GitHub: https://github.com/Mcethereal/vaultf
+MIT — see [LICENSE](LICENSE).

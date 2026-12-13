@@ -44,6 +44,8 @@ export type CredentialSubtype =
 export interface SecretMeta {
   // ── All categories ───────────────────────────────
   notes?: string;
+  /** Service this secret belongs to (see src/shared/providers.ts). Detected when absent. */
+  provider?: string;
   tags?: string[];
 
   // ── credential ───────────────────────────────────
@@ -93,6 +95,8 @@ export interface SecretSummary {
   category: SecretCategory;
   label: string;
   metadata: Omit<SecretMeta, 'secret_value'>;
+  /** Explicit or detected provider id (cloudflare, github...), null if unknown. */
+  provider: string | null;
   created_at: number;
   updated_at: number;
 }

@@ -241,13 +241,15 @@ function sectionConnectingAgents() {
     ${p('Go to <strong>Agents</strong> &rarr; <strong>New agent key</strong>. Name it (e.g. <code>freebuff</code>), choose which profiles it can access, and copy the key &mdash; shown exactly once.')}
     ${callout('warn', 'The agent key is shown only once at creation. Store it immediately in your agent\'s MCP config.')}
 
-    ${h3('Step 3 — Add to mcp.json')}
-    ${p('Open <code>~/.kiro/settings/mcp.json</code> (or your agent\'s config) and add:')}
+    ${h3('Step 3 — Add it to your agent')}
+    ${p('<strong>Claude Desktop on Windows:</strong> double-click <code>connect-claude.bat</code> and paste the key. It backs up the config, keeps your other servers and checks the key.')}
+    ${p('<strong>Cursor, VS Code, Codex and others:</strong> run <code>npm run vaultf -- mcp-config --client cursor</code> (or <code>vscode</code>, <code>codex</code>) for a ready-to-paste entry with the right path. Or add this by hand:')}
     ${pre(mcpJson)}
     ${callout('info', 'The session token is read automatically from the default data directory. No VAULTF_SESSION_FILE needed unless you changed VAULT_DATA_DIR.')}
 
     ${h3('Step 4 — Agent usage pattern')}
-    ${pre(usage)}`;
+    ${pre(usage)}
+    ${callout('info', 'Something not connecting? <code>npm run vaultf -- doctor</code> checks Node, the server, the lock state, the bridge and the Claude Desktop config, and says how to fix each one.')}`;
 }
 
 function sectionMcpTools() {
@@ -276,8 +278,13 @@ function sectionMcpTools() {
       [
         [code('profile_id'), 'Profile slug — get from list_profiles'],
         [code('category'),   'Optional filter: credential, env, note, mcp, file'],
+        [code('provider'),   'Optional filter by service id: cloudflare, github, zoho...'],
       ]
     )}
+
+    ${h3('list_accounts')}
+    ${p('Every credential the agent may read, grouped by service, across all its profiles. Use it to pick the right account when you have several for one service. <strong>No values</strong>, and extra fields show their names only.')}
+    ${pre('[{ provider: "cloudflare", name: "Cloudflare",\n   accounts: [{ id, label: "Cloudflare - main", profile_id: "work", username, extras: ["Account ID"] }, ...] }, ...]')}
 
     ${h3('get_secret')}
     ${p('Retrieve a decrypted secret by ID. Every call is written to the audit log.')}

@@ -18,6 +18,7 @@ import { isLocked } from '../server/session.js';
 import { listProfiles } from '../server/profiles.js';
 import { listSecrets, getSecret } from '../server/secrets.js';
 import { writeAudit } from '../server/audit.js';
+import { getProvider } from '../shared/providers.js';
 import { agentAuth, verifyAgentToken } from '../server/auth.js';
 import type { AgentClaims } from '../server/auth.js';
 import { registerMailTools } from '../mail/mcp-tools.js';
@@ -129,8 +130,9 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
       scoped_token: z.string(),
       profile_id: z.string().describe('Profile ID (slug). Get available IDs from list_profiles.'),
       category: z.enum(['credential', 'env', 'note', 'mcp', 'file']).optional().describe('Filter by category.'),
+      provider: z.string().optional().describe('Filter by provider id, e.g. "cloudflare" or "github". See list_accounts.'),
     },
-    async ({ scoped_token, profile_id, category }) => {
+    async ({ scoped_token, profile_id, category, provider }) => {
       if (isLocked()) return locked();
       let claims: AgentClaims;
       try { claims = await verifyAgentToken(scoped_token); } catch { return unauthorized('Invalid or expired token.'); }
@@ -138,8 +140,52 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
 
       let secrets = listSecrets(profile_id);
       if (category) secrets = secrets.filter(s => s.category === category);
+      if (provider) secrets = secrets.filter(s => s.provider === provider.toLowerCase());
       await writeAudit({ profile_id, item_id: null, item_label: null, action: 'list', caller: claims.agent_name, ip: '127.0.0.1' });
       return json(secrets);
+    },
+  );
+
+  // ── list_accounts ─────────────────────────────────────────────────────────
+  server.tool(
+    'list_accounts',
+    [
+      'List the accounts you can use, grouped by service (Cloudflare, GitHub, Zoho...), across every profile this agent may read.',
+      'Use it to pick the right account when there are several for one service. Values are NOT returned:',
+      'pass the chosen id to get_secret.',
+    ].join(' '),
+    {
+      scoped_token: z.string(),
+      provider: z.string().optional().describe('Only this provider id, e.g. "cloudflare".'),
+    },
+    async ({ scoped_token, provider }) => {
+      if (isLocked()) return locked();
+      let claims: AgentClaims;
+      try { claims = await verifyAgentToken(scoped_token); } catch { return unauthorized('Invalid or expired token.'); }
+
+      const want = provider?.toLowerCase();
+      const groups = new Map<string, { provider: string; name: string; accounts: unknown[] }>();
+      for (const profile of listProfiles().filter(p => claims.profiles.includes(p.id))) {
+        for (const s of listSecrets(profile.id)) {
+          if (s.category !== 'credential' && s.category !== 'env') continue;
+          const pid = s.provider ?? 'other';
+          if (want && pid !== want) continue;
+          const g = groups.get(pid) ?? { provider: pid, name: getProvider(pid)?.name ?? 'Other', accounts: [] };
+          g.accounts.push({
+            id: s.id,
+            label: s.label,
+            profile_id: profile.id,
+            profile: profile.display,
+            username: s.metadata.username,
+            subtype: s.metadata.subtype,
+            extras: s.metadata.extras?.map(e => e.key),
+          });
+          groups.set(pid, g);
+        }
+        await writeAudit({ profile_id: profile.id, item_id: null, item_label: 'accounts', action: 'list', caller: claims.agent_name, ip: '127.0.0.1' });
+      }
+      const out = [...groups.values()].sort((a, b) => (a.provider === 'other' ? 1 : b.provider === 'other' ? -1 : a.name.localeCompare(b.name)));
+      return json(out);
     },
   );
 

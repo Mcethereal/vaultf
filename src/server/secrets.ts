@@ -3,6 +3,7 @@ import { getDb } from './db.js';
 import { getKey } from './session.js';
 import { encryptField, decryptField } from './crypto.js';
 import { AGENT_OPAQUE_CATEGORIES } from '../shared/types.js';
+import { detectProvider } from '../shared/providers.js';
 import type {
   SecretCategory,
   Secret,
@@ -54,6 +55,13 @@ function toSummary(s: Secret): SecretSummary {
     category: s.category,
     label: s.label,
     metadata: safeMeta,
+    provider: detectProvider({
+      label: s.label,
+      provider: s.metadata.provider,
+      tags: s.metadata.tags,
+      url: s.metadata.url,
+      url_normalized: s.metadata.url_normalized,
+    }),
     created_at: s.created_at,
     updated_at: s.updated_at,
   };
