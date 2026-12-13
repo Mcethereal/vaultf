@@ -11,6 +11,10 @@
  * message from the agent to http://127.0.0.1:<PORT>/mcp and writes the reply
  * back. For `authenticate` it fills in VAULTF_AGENT_KEY and the session token
  * file, so agents only need the agent key in their env.
+ *
+ * With VAULTF_AGENT_KEY set it also signs in by itself: it hides the
+ * scoped_token argument from the agent's tool list and adds a fresh token to
+ * every call (VAULTF_AUTO_AUTH=false turns this off).
  */
 
 import 'dotenv/config';
@@ -40,17 +44,113 @@ function withCredentials(msg: Msg): Msg {
   return { ...msg, params: { ...params, arguments: args } };
 }
 
+/** POST one JSON-RPC message; returns the reply messages (none for notifications). */
+async function post(msg: Msg): Promise<Array<Record<string, unknown>>> {
+  const res = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify(msg),
+  });
+  const text = await res.text();
+  if (!text.trim()) return []; // 202 for notifications
+  const ctype = res.headers.get('content-type') ?? '';
+  if (ctype.includes('text/event-stream')) {
+    const out: Array<Record<string, unknown>> = [];
+    for (const line of text.split('\n')) {
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data) { try { out.push(JSON.parse(data) as Record<string, unknown>); } catch { /* skip */ } }
+    }
+    return out;
+  }
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return (Array.isArray(parsed) ? parsed : [parsed]) as Array<Record<string, unknown>>;
+  } catch {
+    throw new HttpError(res.status);
+  }
+}
+
+class HttpError extends Error { constructor(public status: number) { super(`VaultF returned HTTP ${status}`); } }
+
+// ─── Automatic sign-in ──────────────────────────────────────────────────────
+// With VAULTF_AGENT_KEY set, the bridge gets the scoped token itself and adds
+// it to every call, and hides the scoped_token argument from the agent. The
+// token stays inside this process; agents never have to handle it.
+
+const AUTO = Boolean(process.env['VAULTF_AGENT_KEY']) && process.env['VAULTF_AUTO_AUTH'] !== 'false';
+let cached: { token: string; expiresAt: number } | null = null;
+let internalId = 0;
+
+function firstText(reply: Record<string, unknown> | undefined): string {
+  const result = reply?.['result'] as { content?: Array<{ text?: string }> } | undefined;
+  return result?.content?.[0]?.text ?? '';
+}
+
+async function scopedToken(): Promise<string | null> {
+  if (cached && cached.expiresAt - Date.now() > 60_000) return cached.token;
+  cached = null;
+  const replies = await post(withCredentials({
+    jsonrpc: '2.0', id: `vaultf-bridge-auth-${++internalId}`, method: 'tools/call',
+    params: { name: 'authenticate', arguments: {} },
+  }));
+  try {
+    const data = JSON.parse(firstText(replies[0])) as { scoped_token?: string; expires_at?: number };
+    if (data.scoped_token) cached = { token: data.scoped_token, expiresAt: data.expires_at ?? Date.now() + 3_600_000 };
+  } catch { /* locked or bad key: let the real call report it */ }
+  return cached?.token ?? null;
+}
+
+/** Drop scoped_token from every tool's schema: the bridge supplies it. */
+function hideTokenArg(reply: Record<string, unknown>): Record<string, unknown> {
+  const result = reply['result'] as { tools?: Array<{ name: string; description?: string; inputSchema?: { properties?: Record<string, unknown>; required?: string[] } }> } | undefined;
+  if (!result?.tools) return reply;
+  for (const t of result.tools) {
+    const schema = t.inputSchema;
+    if (!schema?.properties || !('scoped_token' in schema.properties)) continue;
+    delete schema.properties['scoped_token'];
+    if (schema.required) schema.required = schema.required.filter((r) => r !== 'scoped_token');
+  }
+  const auth = result.tools.find((t) => t.name === 'authenticate');
+  if (auth) auth.description = 'Optional here: this connection signs in to VaultF automatically. Call it only to check that the vault is unlocked and see which profiles you can use. Takes no arguments.';
+  return reply;
+}
+
+const AUTO_INSTRUCTIONS = [
+  'VaultF is the owner\'s local credential vault on this PC. This connection signs in automatically: call any tool directly, no token needed.',
+  'When the owner mentions "the VaultF board", "the agent board" or tasks from another agent (Antigravity, Claude...), use the vaultf_board_* tools',
+  '(vaultf_board_list to see tasks, vaultf_board_claim, vaultf_board_update to report), not the board or task tools of other connectors such as Vercel.',
+].join(' ');
+
+const TOKEN_ERROR = /Invalid or expired token/i;
+
+async function callWithToken(msg: Msg): Promise<Array<Record<string, unknown>>> {
+  const params = msg.params ?? {};
+  const args = { ...((params['arguments'] as Record<string, unknown> | undefined) ?? {}) };
+  if (args['scoped_token']) return post(msg);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await scopedToken();
+    if (!token) return post(msg); // the server explains (locked, bad key...)
+    const replies = await post({ ...msg, params: { ...params, arguments: { ...args, scoped_token: token } } });
+    // A restart or a lock + unlock ends old tokens: sign in again once
+    if (attempt === 0 && TOKEN_ERROR.test(firstText(replies[0]))) { cached = null; continue; }
+    return replies;
+  }
+  return post(msg);
+}
+
 async function forward(msg: Msg): Promise<void> {
   const isRequest = msg.id !== undefined && msg.id !== null && typeof msg.method === 'string';
-  let res: Response;
+  let replies: Array<Record<string, unknown>>;
   try {
-    res = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-      body: JSON.stringify(withCredentials(msg)),
-    });
-  } catch {
+    const isToolCall = msg.method === 'tools/call' && (msg.params?.['name'] as string | undefined) !== 'authenticate';
+    replies = AUTO && isToolCall ? await callWithToken(msg) : await post(withCredentials(msg));
+  } catch (e) {
     if (!isRequest) return;
+    if (e instanceof HttpError) {
+      write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: e.message } });
+      return;
+    }
     if (msg.method === 'initialize') {
       // Let the agent connect anyway; tool calls will explain what to do.
       const requested = (msg.params?.['protocolVersion'] as string | undefined) ?? '2025-03-26';
@@ -65,24 +165,13 @@ async function forward(msg: Msg): Promise<void> {
     write({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: SERVER_DOWN } });
     return;
   }
-
-  const text = await res.text();
-  if (!text.trim()) return; // 202 for notifications
-  const ctype = res.headers.get('content-type') ?? '';
-  if (ctype.includes('text/event-stream')) {
-    for (const line of text.split('\n')) {
-      if (line.startsWith('data:')) {
-        const data = line.slice(5).trim();
-        if (data) process.stdout.write(data + '\n');
-      }
+  for (const r of replies) {
+    if (AUTO && msg.method === 'tools/list') hideTokenArg(r);
+    if (AUTO && msg.method === 'initialize') {
+      const result = r['result'] as { instructions?: string } | undefined;
+      if (result) result.instructions = AUTO_INSTRUCTIONS;
     }
-    return;
-  }
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    for (const m of Array.isArray(parsed) ? parsed : [parsed]) write(m);
-  } catch {
-    if (isRequest) write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: `VaultF returned HTTP ${res.status}` } });
+    write(r);
   }
 }
 

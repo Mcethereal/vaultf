@@ -126,6 +126,10 @@ server from Antigravity's MCP servers panel, or restart Antigravity.
 **Claude Code:** double-click `connect-claude-code.bat` (elsewhere: `node scripts/connect-agent.mjs claude-code`).
 It runs `claude mcp add-json vaultf - --scope user`, so every project gets it.
 
+Through the stdio bridge (all the connect scripts use it) agents **sign in automatically**: the bridge
+gets a short-lived token with the key from its config and adds it to every call, so agents call tools
+directly and never see or handle a token. (`VAULTF_AUTO_AUTH=false` turns this off.)
+
 Give each agent **its own key**, named after it (`claude-code`, `antigravity`...). That name is how the
 agents address each other on the [agent board](#agents-working-together-the-agent-board).
 
@@ -447,6 +451,7 @@ npm test
 | `agent-auth.test.ts` | Locked vault rejects all auth; token invalid after lock |
 | `providers.test.ts` | Provider detection; `list_accounts` groups across allowed profiles only, never returns values |
 | `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
+| `stdio-bridge.test.ts` | The bridge signs in by itself, hides `scoped_token`, and signs in again after a lock + unlock |
 | `mcp-http.test.ts` | The `/mcp` endpoint over Streamable HTTP: no session token, no access |
 | `board.test.ts` | Agent board: who sees what, one winner per claim, only the claimer finishes, replies thread, `vaultf_board_wait` wakes on new items and on lock, text encrypted at rest and kept out of the audit log, revoked agents cut off |
 | `mail.test.ts` | Mail tokens never reach agents; profile isolation; write policy; send only with the shown hash, once; UI-approval mode; allowlist and rate limit; injected email causes no send; Zoho-only hosts; audit has no content; lock drops access |
