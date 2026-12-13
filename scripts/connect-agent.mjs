@@ -244,12 +244,12 @@ async function main() {
     if (!addToClaudeCode(entry)) process.exit(1);
     say('');
     say('  Added VaultF to Claude Code (user scope, every project).');
-    say('  Start a new Claude Code session and run /mcp to see it. Try: "List my VaultF board".');
+    say('  Start a new Claude Code session and run /mcp to see it. Try: "Use vaultf_board_list to check my VaultF board".');
     say('  Keep run.bat running and VaultF unlocked while Claude Code uses it.');
     return;
   }
 
-  // board_wait holds a call open for up to 120 s; give Antigravity room for it
+  // vaultf_board_wait holds a call open for up to 120 s; give Antigravity room for it
   const files = clientId === 'antigravity' ? antigravityFiles() : claudeDesktopFiles();
   const fileEntry = clientId === 'antigravity' ? { ...entry, timeoutSeconds: 180 } : entry;
   for (const f of files) mergeInto(f, fileEntry);
@@ -261,7 +261,7 @@ async function main() {
   if (clientId === 'antigravity') {
     say('  Last step: in Antigravity open the MCP servers panel and restart "vaultf"');
     say('  (or restart Antigravity). It should list the vaultf tools.');
-    say('  Try in the agent chat: "Check the VaultF board for tasks for me".');
+    say('  Try in the agent chat: "Use vaultf_board_list to check the VaultF board".');
   } else {
     say('  Last step: fully quit Claude Desktop (right-click its tray icon > Quit),');
     say('  open it again and start a new chat. Try: "List my VaultF mailboxes".');

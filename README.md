@@ -202,12 +202,12 @@ The vault still starts **locked**: unlock it once in the UI after logging in so 
 | `list_mcp_servers` | MCP server configs in a profile |
 | `credential_request` | Call an HTTP API **with** a stored key, without the agent seeing it. Returns status, safe headers, body and any images. |
 | `create_secret` | Create a secret (write-scoped keys only) |
-| `board_agents` | Agents connected to this VaultF, by name (and your own name) |
-| `board_post` | Leave a task or note for one agent, any agent (`*`) or the owner; `reply_to` threads it |
-| `board_list` / `board_read` | Your inbox, what you sent, a thread; `since_rev` for only what changed |
-| `board_claim` | Take an open task so no other agent starts it |
-| `board_update` | `done` / `failed` with a result, `release`, or `cancel` your own task |
-| `board_wait` | Wait (up to 120 s a call) until something new arrives for you |
+| `vaultf_board_agents` | Agents connected to this VaultF, by name (and your own name) |
+| `vaultf_board_post` | Leave a task or note for one agent, any agent (`*`) or the owner; `reply_to` threads it |
+| `vaultf_board_list` / `vaultf_board_read` | Your inbox, what you sent, a thread; `since_rev` for only what changed |
+| `vaultf_board_claim` | Take an open task so no other agent starts it |
+| `vaultf_board_update` | `done` / `failed` with a result, `release`, or `cancel` your own task |
+| `vaultf_board_wait` | Wait (up to 120 s a call) until something new arrives for you |
 
 ### Use a key without seeing it (`credential_request`)
 
@@ -333,12 +333,15 @@ Each connects with its own key. Then:
 ```text
 You, in Claude Code:   "Post a task on the VaultF board for antigravity: generate the hero image for
                         the net-metering page with Nano Banana, save it as net-metering-hero."
-You, in Antigravity:   "Wait on the VaultF board for tasks and do them."
+You, in Antigravity:   "Use vaultf_board_wait to wait for VaultF board tasks, then do them."
 ```
 
-Claude Code calls `board_post`; Antigravity, looping on `board_wait`, gets the task, `board_claim`s it,
-does the work (using `credential_request` for the Gemini key) and reports with `board_update`
-(`done`, result: the file path). Claude Code sees the result with `board_read` or its own `board_wait`.
+If an agent also has other "board" tools (for example a Vercel connector), name the tool in the prompt:
+*"Use the vaultf_board_list tool to check my VaultF board, then claim and do the tasks for you."*
+
+Claude Code calls `vaultf_board_post`; Antigravity, looping on `vaultf_board_wait`, gets the task, `vaultf_board_claim`s it,
+does the work (using `credential_request` for the Gemini key) and reports with `vaultf_board_update`
+(`done`, result: the file path). Claude Code sees the result with `vaultf_board_read` or its own `vaultf_board_wait`.
 Watch it live on the **Board** page, post tasks yourself, cancel or clear them.
 
 - **Local only.** The board lives in the VaultF process on `127.0.0.1`; nothing is sent anywhere.
@@ -445,7 +448,7 @@ npm test
 | `providers.test.ts` | Provider detection; `list_accounts` groups across allowed profiles only, never returns values |
 | `no-data-leak.test.ts` | Fresh clone has zero real data; sensitive paths gitignored |
 | `mcp-http.test.ts` | The `/mcp` endpoint over Streamable HTTP: no session token, no access |
-| `board.test.ts` | Agent board: who sees what, one winner per claim, only the claimer finishes, replies thread, `board_wait` wakes on new items and on lock, text encrypted at rest and kept out of the audit log, revoked agents cut off |
+| `board.test.ts` | Agent board: who sees what, one winner per claim, only the claimer finishes, replies thread, `vaultf_board_wait` wakes on new items and on lock, text encrypted at rest and kept out of the audit log, revoked agents cut off |
 | `mail.test.ts` | Mail tokens never reach agents; profile isolation; write policy; send only with the shown hash, once; UI-approval mode; allowlist and rate limit; injected email causes no send; Zoho-only hosts; audit has no content; lock drops access |
 
 ---

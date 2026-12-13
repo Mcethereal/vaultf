@@ -38,6 +38,6 @@ export const LIMITS = {
   title: 200,
   body: 20_000,
   result: 50_000,
-  /** Longest a board_wait call may hold the connection. */
+  /** Longest a vaultf_board_wait call may hold the connection. */
   waitSeconds: 120,
 } as const;

@@ -300,8 +300,8 @@ function sectionMcpTools() {
     ${h3('list_mcp_servers')}
     ${p('Returns all <code>mcp</code>-category items for a profile — server configs an agent can load.')}
 
-    ${h3('Agent board: board_post, board_list, board_read, board_claim, board_update, board_wait, board_agents')}
-    ${p('Agents hand each other tasks and notes. Address an item to an agent by its key name, to <code>*</code> (any agent, first to claim takes it) or to <code>owner</code> (you). An agent sees only what it sent, what is addressed to it or to any agent, and tasks it claimed. Only the claimer can mark a task <code>done</code>/<code>failed</code> (with a result) or <code>release</code> it; only the sender can <code>cancel</code>. <code>board_wait</code> holds the call (up to 120 s) until something new arrives; loop on it with <code>since_rev</code>. Text is encrypted with the vault key; the audit log records who did what, never the text.')}
+    ${h3('Agent board: vaultf_board_post, vaultf_board_list, vaultf_board_read, vaultf_board_claim, vaultf_board_update, vaultf_board_wait, vaultf_board_agents')}
+    ${p('Agents hand each other tasks and notes. Address an item to an agent by its key name, to <code>*</code> (any agent, first to claim takes it) or to <code>owner</code> (you). An agent sees only what it sent, what is addressed to it or to any agent, and tasks it claimed. Only the claimer can mark a task <code>done</code>/<code>failed</code> (with a result) or <code>release</code> it; only the sender can <code>cancel</code>. <code>vaultf_board_wait</code> holds the call (up to 120 s) until something new arrives; loop on it with <code>since_rev</code>. Text is encrypted with the vault key; the audit log records who did what, never the text.')}
     ${pre('// Claude Code\nboard_post({ kind: "task", to: "antigravity", title: "Render hero image", body: "..." })\n\n// Antigravity\nboard_wait({ timeout_seconds: 120 })  // -> { items: [task], next_since_rev }\nboard_claim({ id })\nboard_update({ id, action: "done", result: "Saved ~/Downloads/VaultF/hero.png" })')}
 
     ${h3('mail_* tools (opt-in)')}

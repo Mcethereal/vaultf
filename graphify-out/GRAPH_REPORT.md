@@ -1,7 +1,7 @@
 # Graph Report - vaultf  (2026-12-13)
 
 ## Corpus Check
-- 97 files · ~76,090 words
+- 97 files · ~76,272 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: .bat 6, (none) 5, .example 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `46fb3c4d`
+- Built from commit: `554d0c70`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -59,9 +59,9 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `getDb()` - 57 edges
-2. `escHtml()` - 41 edges
+2. `icon()` - 41 edges
 3. `req()` - 41 edges
-4. `icon()` - 41 edges
+4. `escHtml()` - 41 edges
 5. `toast()` - 36 edges
 6. `buildMcpServer()` - 29 edges
 7. `agentAuth()` - 26 edges
@@ -76,15 +76,15 @@
   scripts/readme-art.ts → src/shared/providers.ts
 - `readTokenFile()` --calls--> `getSessionsDir()`  [EXTRACTED]
   tests/session-token.test.ts → src/server/paths.ts
-- `registerBoardRoutes()` --indirect_call--> `requireUiAuth()`  [INFERRED]
-  src/board/routes.ts → src/server/middleware.ts
 - `BoardSnapshot` --references--> `BoardItem`  [EXTRACTED]
   src/ui/client.ts → src/board/types.ts
+- `connect()` --calls--> `buildMcpServer()`  [EXTRACTED]
+  tests/board.test.ts → src/mcp/server.ts
 
 ## Import Cycles
 - 2-file cycle: `src/ui/app.ts -> src/ui/components/agents.ts -> src/ui/app.ts`
-- 2-file cycle: `src/ui/app.ts -> src/ui/components/audit.ts -> src/ui/app.ts`
 - 2-file cycle: `src/ui/app.ts -> src/ui/components/board.ts -> src/ui/app.ts`
+- 2-file cycle: `src/ui/app.ts -> src/ui/components/audit.ts -> src/ui/app.ts`
 - 2-file cycle: `src/ui/app.ts -> src/ui/components/connectors.ts -> src/ui/app.ts`
 - 2-file cycle: `src/ui/app.ts -> src/ui/components/credentials.ts -> src/ui/app.ts`
 - 2-file cycle: `src/ui/app.ts -> src/ui/components/mail.ts -> src/ui/app.ts`

@@ -162,7 +162,7 @@ program
     } else if (client === 'vscode') {
       out = JSON.stringify({ servers: { vaultf: opts.http ? { type: 'http', ...http } : { type: 'stdio', ...stdio } } }, null, 2);
     } else if (client === 'antigravity') {
-      // board_wait can hold a call for 120 s
+      // vaultf_board_wait can hold a call for 120 s
       out = JSON.stringify({ mcpServers: { vaultf: opts.http ? { serverUrl: http.url, timeoutSeconds: 180 } : { ...stdio, timeoutSeconds: 180 } } }, null, 2);
     } else if (client === 'claude-code') {
       const json = JSON.stringify(opts.http ? { type: 'http', ...http } : { type: 'stdio', ...stdio });

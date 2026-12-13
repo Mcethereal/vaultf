@@ -30,7 +30,7 @@ interface Row {
 
 interface Payload { title: string; body: string; result: string | null }
 
-// ─── Change notification (for board_wait) ────────────────────────────────────
+// ─── Change notification (for vaultf_board_wait) ────────────────────────────────────
 
 const events = new EventEmitter();
 events.setMaxListeners(0);

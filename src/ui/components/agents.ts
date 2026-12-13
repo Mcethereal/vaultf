@@ -30,12 +30,12 @@ const MAIL_TOOLS: ToolDef[] = [
 ];
 
 const BOARD_TOOLS: ToolDef[] = [
-  { name: 'board_agents', ic: 'agents', color: '#0ea5e9', desc: 'Who else is connected, by name. Also tells the agent its own name.' },
-  { name: 'board_post',   ic: 'send',   color: '#0ea5e9', desc: 'Leave a task or note for one agent, any agent, or you. Replies thread.' },
-  { name: 'board_list / board_read', ic: 'list', color: '#0ea5e9', desc: 'Its inbox and threads. It only sees items sent by it, to it, or to any agent.' },
-  { name: 'board_claim',  ic: 'check',  color: '#0ea5e9', desc: 'Take an open task so no other agent starts it.' },
-  { name: 'board_update', ic: 'pencil', color: '#0ea5e9', desc: 'Done or failed with a result, release, or cancel its own task.' },
-  { name: 'board_wait',   ic: 'bolt',   color: '#0ea5e9', desc: 'Idle until something new arrives (up to 2 minutes per call).' },
+  { name: 'vaultf_board_agents', ic: 'agents', color: '#0ea5e9', desc: 'Who else is connected, by name. Also tells the agent its own name.' },
+  { name: 'vaultf_board_post',   ic: 'send',   color: '#0ea5e9', desc: 'Leave a task or note for one agent, any agent, or you. Replies thread.' },
+  { name: 'vaultf_board_list / vaultf_board_read', ic: 'list', color: '#0ea5e9', desc: 'Its inbox and threads. It only sees items sent by it, to it, or to any agent.' },
+  { name: 'vaultf_board_claim',  ic: 'check',  color: '#0ea5e9', desc: 'Take an open task so no other agent starts it.' },
+  { name: 'vaultf_board_update', ic: 'pencil', color: '#0ea5e9', desc: 'Done or failed with a result, release, or cancel its own task.' },
+  { name: 'vaultf_board_wait',   ic: 'bolt',   color: '#0ea5e9', desc: 'Idle until something new arrives (up to 2 minutes per call).' },
 ];
 
 function toolCard(t: ToolDef): string {

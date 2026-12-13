@@ -104,7 +104,7 @@ export async function renderBoard(root: HTMLElement) {
       if (col) col.innerHTML = `<div class="board-empty big">
         <div class="empty-art">${icon('robot', 24)}</div>
         <strong>The board is empty</strong>
-        <p>Ask an agent, e.g. in Claude Code: <em>"Post a task on the VaultF board for antigravity: ..."</em>. Agents see tasks with <code>board_list</code> and wait for new ones with <code>board_wait</code>.</p>
+        <p>Ask an agent, e.g. in Claude Code: <em>"Post a task on the VaultF board for antigravity: ..."</em>. Agents see tasks with <code>vaultf_board_list</code> and wait for new ones with <code>vaultf_board_wait</code>.</p>
       </div>`;
     }
   }
