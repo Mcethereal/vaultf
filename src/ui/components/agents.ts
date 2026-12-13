@@ -29,6 +29,15 @@ const MAIL_TOOLS: ToolDef[] = [
   { name: 'mail_label / move / archive', ic: 'archive', color: '#e11d48', desc: 'Low-risk triage.', write: true },
 ];
 
+const BOARD_TOOLS: ToolDef[] = [
+  { name: 'board_agents', ic: 'agents', color: '#0ea5e9', desc: 'Who else is connected, by name. Also tells the agent its own name.' },
+  { name: 'board_post',   ic: 'send',   color: '#0ea5e9', desc: 'Leave a task or note for one agent, any agent, or you. Replies thread.' },
+  { name: 'board_list / board_read', ic: 'list', color: '#0ea5e9', desc: 'Its inbox and threads. It only sees items sent by it, to it, or to any agent.' },
+  { name: 'board_claim',  ic: 'check',  color: '#0ea5e9', desc: 'Take an open task so no other agent starts it.' },
+  { name: 'board_update', ic: 'pencil', color: '#0ea5e9', desc: 'Done or failed with a result, release, or cancel its own task.' },
+  { name: 'board_wait',   ic: 'bolt',   color: '#0ea5e9', desc: 'Idle until something new arrives (up to 2 minutes per call).' },
+];
+
 function toolCard(t: ToolDef): string {
   return `<div class="tool-card">
     <span class="brand-tile" style="width:32px;height:32px;--brand:${t.color}">${icon(t.ic, 15)}</span>
@@ -51,6 +60,8 @@ export async function renderAgents(root: HTMLElement) {
 
     <div class="section-title">Tools your agents get</div>
     <div class="tool-grid">${VAULT_TOOLS.map(toolCard).join('')}</div>
+    <div class="section-title">Agent board tools <span style="text-transform:none;letter-spacing:0;font-weight:500">(<a href="#board">open the board</a>)</span></div>
+    <div class="tool-grid">${BOARD_TOOLS.map(toolCard).join('')}</div>
     <div class="section-title">Mail tools <span style="text-transform:none;letter-spacing:0;font-weight:500">(when MAIL_ENABLED=true)</span></div>
     <div class="tool-grid">${MAIL_TOOLS.map(toolCard).join('')}</div>
   </div>`;
@@ -95,7 +106,7 @@ export async function renderAgents(root: HTMLElement) {
       listEl.innerHTML = `<div class="empty-state empty-hero" style="padding:36px 24px">
         <div class="empty-art">${icon('robot', 28)}</div>
         <div class="empty-title">No agents connected yet</div>
-        <div class="empty-desc">Create a key, then on Windows double-click <code>connect-claude.bat</code> and paste it. Other agents: run <code>npm run vaultf -- mcp-config</code> for a ready-to-paste config.</div>
+        <div class="empty-desc">Create a key per agent, then on Windows double-click <code>connect-claude.bat</code> (Claude Desktop) or <code>connect-antigravity.bat</code> (Antigravity) and paste it. Other agents: run <code>npm run vaultf -- mcp-config</code> for a ready-to-paste config.</div>
       </div>`;
       return;
     }

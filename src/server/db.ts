@@ -124,5 +124,27 @@ function runMigrations(db: Database.Database): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_api_grants_status ON api_grants(status);
+
+    -- Agent collaboration board: tasks and notes agents leave for each other.
+    -- payload (title, body, result) is ENCRYPTED. rev goes up on every change
+    -- so agents can ask for "everything since rev N".
+    CREATE TABLE IF NOT EXISTS board_items (
+      id              TEXT PRIMARY KEY,
+      kind            TEXT NOT NULL,             -- task | note
+      thread_id       TEXT,                      -- root item of a reply chain
+      from_id         TEXT,                      -- agent key id, NULL for the owner
+      from_name       TEXT NOT NULL,
+      to_name         TEXT NOT NULL,             -- agent name, '*' (any agent) or 'owner'
+      status          TEXT NOT NULL,             -- note: posted | task: open, claimed, done, failed, cancelled
+      claimed_by_id   TEXT,
+      claimed_by_name TEXT,
+      payload         TEXT NOT NULL,             -- ENCRYPTED JSON
+      rev             INTEGER NOT NULL,
+      created_at      INTEGER NOT NULL,
+      updated_at      INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_board_rev    ON board_items(rev);
+    CREATE INDEX IF NOT EXISTS idx_board_thread ON board_items(thread_id);
   `);
 }

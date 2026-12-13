@@ -12,6 +12,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node scripts\connect-claude.mjs
+node scripts\connect-agent.mjs claude-desktop
 echo.
 pause

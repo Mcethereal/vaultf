@@ -24,6 +24,7 @@ import type { AgentClaims } from '../server/auth.js';
 import { registerMailTools } from '../mail/mcp-tools.js';
 import { isMailEnabled } from '../mail/http.js';
 import { registerProxyTools } from '../proxy/mcp-tools.js';
+import { registerBoardTools, isBoardEnabled } from '../board/mcp-tools.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
@@ -321,6 +322,9 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
 
   // ── credential_request (vault-proxied API calls) ──────────────────────────
   registerProxyTools(server);
+
+  // ── board_* (agent-to-agent tasks and notes; BOARD_ENABLED=false turns off) ─
+  if (isBoardEnabled()) registerBoardTools(server);
 
   // ── mail_* (opt-in: MAIL_ENABLED=true) ───────────────────────────────────
   if (isMailEnabled()) registerMailTools(server);
