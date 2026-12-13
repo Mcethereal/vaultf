@@ -432,6 +432,23 @@ Missing one? It's a one-line change, see [Adding a provider](CONTRIBUTING.md#add
 | **File / Cert** | File paths, PEM certificates, config snippets |
 | **Mailbox** | Mail OAuth refresh token. **Agent-opaque**: no tool or route ever returns it. Managed on the Mail page. |
 
+### Import a `.env` file
+
+**Credentials → Import .env** turns one or more `.env` files into Env Var secrets in a profile, or in a new
+profile named after the file. Pick or drop the files and you get one preview: every key with a masked value and a
+status of **new**, **duplicate** (already stored with that value) or **conflicting** (same name, other value). Untick
+keys, choose skip / overwrite / keep both for each conflict, add a tag per file (`platform-prod`), confirm.
+
+- Parses `KEY=value`, `export KEY=value`, single, double and backtick quotes (multi-line too), inline `# comments`
+  outside quotes (a `#` counts as a comment only after a space, so `pass#word` stays whole), blank and comment lines.
+  Key names are kept as they are. A malformed line is listed by line number and skipped; the rest still imports.
+- The file is read in browser memory and sent once to VaultF on `127.0.0.1`. The parsed values stay in server memory
+  only (zeroed after the import, on cancel, after 15 minutes, or when the vault locks), never in a file, log, temp
+  file or the clipboard, and are stored with the vault's encryption. The preview and the result never contain a value.
+- One audit entry per file (`import`): file name, profile, key count and time, no values.
+- Afterwards VaultF offers to securely delete the source file (overwrite with random bytes, then remove), in
+  Chromium browsers such as Chrome and Edge. Other browsers tell you to delete it yourself.
+
 ---
 
 ## Security

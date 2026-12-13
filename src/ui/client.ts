@@ -20,6 +20,10 @@ import type { HubBinding, HubServerConfig, UpstreamStatus } from '../hub/types.j
 import type { BoardItem } from '../board/types.js';
 
 export type { BoardItem };
+export type {
+  ImportPreview, FilePreview, PreviewRow, CommitFile, CommitFileResult, ImportTarget, ConflictAction,
+} from '../import/env-import.js';
+import type { ImportPreview, CommitFile, CommitFileResult, ImportTarget } from '../import/env-import.js';
 
 export type { ApiAccessConfig, ApiGrant };
 
@@ -282,3 +286,13 @@ export const saveState = (project: string, body: string, expected_version: numbe
   req<DashMemory>('PUT', '/memory/state', { project, body, expected_version, summary });
 export const addMemory = (project: string, kind: 'decision' | 'note', title: string, body: string) => req<DashMemory>('POST', '/memory', { project, kind, title, body });
 export const deleteMemory = (id: string) => req<{ deleted: boolean }>('DELETE', `/memory/${encodeURIComponent(id)}`);
+
+// Import .env — the file text is sent once, to parse; later calls only refer to the import id
+export const importEnvParse = (files: Array<{ name: string; text: string }>, targets: Array<ImportTarget | null>) =>
+  req<ImportPreview>('POST', '/import/env', { files, targets });
+export const importEnvPreview = (id: string, targets: Array<ImportTarget | null>) =>
+  req<ImportPreview>('POST', `/import/env/${encodeURIComponent(id)}/preview`, { targets });
+export const importEnvCommit = (id: string, files: CommitFile[]) =>
+  req<{ files: CommitFileResult[] }>('POST', `/import/env/${encodeURIComponent(id)}/commit`, { files });
+export const importEnvCancel = (id: string) =>
+  req<{ cancelled: boolean }>('DELETE', `/import/env/${encodeURIComponent(id)}`);

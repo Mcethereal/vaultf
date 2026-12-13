@@ -112,6 +112,9 @@ async function renderLayout(root: HTMLElement) {
   }
 }
 
+/** Re-read profiles into the sidebar (after an import created one). */
+export async function refreshSidebar(): Promise<void> { await buildSidebar(); }
+
 async function buildSidebar() {
   const sidebar = document.getElementById('sidebar');
   if (!sidebar) return;

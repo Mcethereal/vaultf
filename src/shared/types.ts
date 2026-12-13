@@ -179,7 +179,8 @@ export type AuditAction =
   | 'worktree_create'
   | 'worktree_remove'
   | 'memory_read'
-  | 'memory_write';
+  | 'memory_write'
+  | 'import';
 
 export interface AuditEntry {
   id: string;
