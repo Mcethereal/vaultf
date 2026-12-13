@@ -25,7 +25,7 @@
 import 'dotenv/config';
 import { createInterface } from 'node:readline';
 import { resolveSessionToken } from './server.js';
-import { BOARD_HOW_TO } from '../board/guide.js';
+import { BOARD_HOW_TO, MEMORY_HOW_TO } from '../board/guide.js';
 
 const PORT = process.env['PORT'] ?? '4737';
 const ENDPOINT = process.env['VAULTF_URL'] ?? `http://127.0.0.1:${PORT}/mcp`;
@@ -131,6 +131,7 @@ const AUTO_INSTRUCTIONS = [
   'When the owner mentions "the VaultF board", "the agent board" or tasks from another agent (Antigravity, Claude...), use the vaultf_board_* tools',
   '(vaultf_board_list to see tasks, vaultf_board_claim, vaultf_board_update to report), not the board or task tools of other connectors such as Vercel.',
   BOARD_HOW_TO,
+  MEMORY_HOW_TO,
 ].join(' ');
 
 const TOKEN_ERROR = /Invalid or expired token/i;

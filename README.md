@@ -268,6 +268,21 @@ never secret values.
   name and task id only, and a `base` must be a real branch or commit. `VAULTF_WORKTREES_DIR` moves the worktrees.
 - You can see and break locks from the UI (`GET /api/locks`, `DELETE /api/locks/:id`). Locks and splits are audited (`lock_acquire`, `lock_release`, `project_update`).
 
+### Shared project memory
+
+Every agent starts a project knowing what the last one knew:
+
+| Tool | Does |
+|---|---|
+| `vaultf_memory_start` | At the start: the project's **current state** document (with its version), recent decisions and notes, open and in-progress tasks, your locks and worktrees |
+| `vaultf_memory_add` | Record a decision (what and why) or a note (a gotcha, a command) as it happens |
+| `vaultf_memory_end` | At the end: the updated state document plus any decisions and notes. Pass `expected_version`: if another agent updated it meanwhile you get their version back to merge, instead of overwriting it |
+| `vaultf_memory_search` | Search decisions and notes (all words), by kind or tag |
+
+Every version of the state document is kept. Memory is per project, encrypted with the vault key, audited
+(`memory_read`, `memory_write`) without its text, and the MCP server instructions tell agents to start and end with it.
+You can read and edit it from the UI too (`/api/memory`).
+
 ### Shared MCP hub: set up each MCP server once
 
 Most people end up pasting the same MCP servers (and their tokens) into every agent app. With the hub you add
