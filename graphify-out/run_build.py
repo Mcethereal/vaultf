@@ -42,7 +42,7 @@ print(f"Merged: {len(merged_nodes)} nodes, {len(merged['edges'])} edges")
 
 # Build graph
 detection = json.loads(Path('graphify-out/.graphify_detect.json').read_text(encoding='utf-8'))
-G = build_from_json(merged, root='D:/Vault_F', directed=False)
+G = build_from_json(merged, root=str(Path.cwd()), directed=False)
 if G.number_of_nodes() == 0:
     print('ERROR: Graph is empty')
     raise SystemExit(1)
@@ -60,7 +60,7 @@ if not wrote:
     print('ERROR: graph.json write refused (shrink guard).')
     raise SystemExit(1)
 
-report = generate(G, communities, cohesion, labels, gods, surprises, detection, tokens, 'D:/Vault_F', suggested_questions=questions)
+report = generate(G, communities, cohesion, labels, gods, surprises, detection, tokens, str(Path.cwd()), suggested_questions=questions)
 Path('graphify-out/GRAPH_REPORT.md').write_text(report, encoding='utf-8')
 
 analysis = {

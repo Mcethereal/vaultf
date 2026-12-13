@@ -9,6 +9,7 @@ import {
   isVaultInitialized,
   initVault,
   changePassphrase,
+  wipeVault,
 } from './auth.js';
 import { isLocked, getSessionStatus } from './session.js';
 import {
@@ -33,6 +34,14 @@ import {
   deleteSecret,
 } from './secrets.js';
 import { getAuditLog, writeAudit } from './audit.js';
+import { isOpaqueCategory } from './secrets.js';
+import { redactText } from '../shared/redact.js';
+import { isMailEnabled } from '../mail/http.js';
+import { ZOHO_REGIONS, ZOHO_SCOPES } from '../mail/regions.js';
+import {
+  listMailboxes, getMailbox, connectMailbox, testMailbox, updateMailboxSettings, removeMailbox, toMailboxSummary,
+} from '../mail/mailboxes.js';
+import { listDraftRecords, getDraftRecord, markDraftApproved, discardDraftRecord } from '../mail/drafts.js';
 import type { Request, Response } from 'express';
 import type { CreateSecretInput, UpdateSecretInput } from '../shared/types.js';
 
@@ -111,11 +120,24 @@ r.post('/api/change-passphrase', requireUiAuth, wrap(async (req, res) => {
   if (!new_passphrase || new_passphrase.length < 8) return err(res, 'new_passphrase must be at least 8 characters');
   if (old_passphrase === new_passphrase) return err(res, 'New passphrase must differ from the current one');
   try {
-    await changePassphrase(old_passphrase, new_passphrase, req.callerIp);
-    ok(res, { message: 'Passphrase changed — vault re-encrypted' });
+    // A new session is created with the new key: hand the UI its new token
+    const session_token = await changePassphrase(old_passphrase, new_passphrase, req.callerIp);
+    ok(res, { message: 'Passphrase changed — vault re-encrypted', session_token });
   } catch (e: unknown) {
     return err(res, e instanceof Error ? e.message : 'Failed', 401);
   }
+}));
+
+r.post('/api/wipe', requireUiAuth, wrap(async (req, res) => {
+  const { passphrase, confirm } = req.body as { passphrase?: string; confirm?: string };
+  if (confirm !== 'WIPE') return err(res, 'Type WIPE to confirm');
+  if (!passphrase) return err(res, 'Passphrase required');
+  try {
+    await wipeVault(passphrase);
+  } catch (e: unknown) {
+    return err(res, e instanceof Error && e.message === 'Wrong passphrase' ? 'Wrong passphrase' : 'Wipe failed', 401);
+  }
+  ok(res, { wiped: true });
 }));
 
 // ─── Agent auth ───────────────────────────────────────────────────────────────
@@ -171,6 +193,7 @@ r.post('/api/profiles/:id/secrets', requireUiAuth, wrap(async (req, res) => {
   body.profile_id = String(req.params['id']);
   if (!body.label?.trim()) return err(res, 'label required');
   if (body.value === undefined) return err(res, 'value required');
+  if (isOpaqueCategory(String(body.category))) return err(res, 'Mailboxes are added from the Mail page');
   const s = createSecret(body);
   await writeAudit({ profile_id: s.profile_id, item_id: s.id, item_label: s.label, action: 'create', caller: 'ui', ip: req.callerIp });
   const { value: _v, ...summary } = s;
@@ -210,14 +233,21 @@ r.post('/api/agents', requireUiAuth, wrap(async (req, res) => {
   };
   if (!name?.trim()) return err(res, 'name required');
   if (!Array.isArray(profiles) || profiles.length === 0) return err(res, 'profiles array required');
+  const known = new Set(listProfiles().map((p) => p.id));
+  if (profiles.includes('*') && profiles.length !== 1) return err(res, 'Use either "*" (all profiles) or a list of profiles, not both');
+  const unknown = profiles.filter((p) => typeof p !== 'string' || (p !== '*' && !known.has(p)));
+  if (unknown.length) return err(res, `Unknown profile(s): ${unknown.join(', ')}`);
   const result = await createAgentKey(name.trim(), profiles, can_write ?? false);
+  await writeAudit({ profile_id: null, item_id: result.id, item_label: `agent:${name.trim()}`, action: 'create', caller: 'ui', ip: req.callerIp });
   ok(res, result, 201);
 }));
 
-r.delete('/api/agents/:id', requireUiAuth, (req, res) => {
-  revokeAgentKey(String(req.params['id']));
+r.delete('/api/agents/:id', requireUiAuth, wrap(async (req, res) => {
+  const id = String(req.params['id']);
+  revokeAgentKey(id);
+  await writeAudit({ profile_id: null, item_id: id, item_label: 'agent key revoked', action: 'delete', caller: 'ui', ip: req.callerIp });
   ok(res, { revoked: true });
-});
+}));
 
 // ─── Audit log ────────────────────────────────────────────────────────────────
 
@@ -232,6 +262,80 @@ r.get('/api/audit', requireUiAuth, (req, res) => {
   });
   ok(res, result);
 });
+
+// ─── Mail (owner UI) ─────────────────────────────────────────────────────────
+// None of these routes ever return a refresh token or client secret.
+
+function mailWrap(fn: (req: Request, res: Response) => Promise<void>) {
+  return (req: Request, res: Response) => {
+    fn(req, res).catch((e: unknown) => {
+      res.status(400).json({ ok: false, error: redactText(e instanceof Error ? e.message : 'Mail request failed') });
+    });
+  };
+}
+
+r.get('/api/mail/status', requireUiAuth, (_req, res) => {
+  ok(res, { enabled: isMailEnabled(), regions: Object.keys(ZOHO_REGIONS), scopes: ZOHO_SCOPES });
+});
+
+r.get('/api/profiles/:id/mailboxes', requireUiAuth, (req, res) => {
+  ok(res, listMailboxes([String(req.params['id'])]).map(toMailboxSummary));
+});
+
+r.post('/api/profiles/:id/mailboxes', requireUiAuth, mailWrap(async (req, res) => {
+  const b = req.body as Record<string, unknown>;
+  const summary = await connectMailbox({
+    profile_id: String(req.params['id']),
+    email: String(b['email'] ?? ''),
+    region: String(b['region'] ?? 'com'),
+    client_id: String(b['client_id'] ?? ''),
+    client_secret: String(b['client_secret'] ?? ''),
+    ...(typeof b['label'] === 'string' ? { label: b['label'] } : {}),
+    ...(typeof b['grant_code'] === 'string' ? { grant_code: b['grant_code'] } : {}),
+    ...(typeof b['refresh_token'] === 'string' ? { refresh_token: b['refresh_token'] } : {}),
+  });
+  await writeAudit({ profile_id: summary.profile_id, item_id: summary.id, item_label: `mail:${summary.email}`, action: 'create', caller: 'ui', ip: req.callerIp });
+  ok(res, summary, 201);
+}));
+
+r.post('/api/mailboxes/:id/test', requireUiAuth, mailWrap(async (req, res) => {
+  ok(res, await testMailbox(String(req.params['id'])));
+}));
+
+r.put('/api/mailboxes/:id', requireUiAuth, mailWrap(async (req, res) => {
+  const summary = updateMailboxSettings(String(req.params['id']), req.body as Record<string, never>);
+  await writeAudit({ profile_id: summary.profile_id, item_id: summary.id, item_label: `mail:${summary.email}`, action: 'update', caller: 'ui', ip: req.callerIp });
+  ok(res, summary);
+}));
+
+r.delete('/api/mailboxes/:id', requireUiAuth, mailWrap(async (req, res) => {
+  const m = getMailbox(String(req.params['id']));
+  removeMailbox(m.id);
+  await writeAudit({ profile_id: m.profile_id, item_id: m.id, item_label: `mail:${m.config.email}`, action: 'delete', caller: 'ui', ip: req.callerIp });
+  ok(res, { deleted: true });
+}));
+
+r.get('/api/mailboxes/:id/drafts', requireUiAuth, mailWrap(async (req, res) => {
+  const m = getMailbox(String(req.params['id']));
+  ok(res, listDraftRecords([m.id]).map((d) => ({
+    id: d.id, from: d.from, ...d.draft, content_hash: d.content_hash,
+    approved_at: d.approved_at, created_by: d.created_by, created_at: d.created_at,
+  })));
+}));
+
+r.post('/api/mail/drafts/:id/approve', requireUiAuth, mailWrap(async (req, res) => {
+  const d = getDraftRecord(String(req.params['id']));
+  markDraftApproved(d.id);
+  await writeAudit({ profile_id: d.profile_id, item_id: d.id, item_label: 'mail:draft-approved', action: 'update', caller: 'ui', ip: req.callerIp });
+  ok(res, { approved: true });
+}));
+
+r.delete('/api/mail/drafts/:id', requireUiAuth, mailWrap(async (req, res) => {
+  const d = getDraftRecord(String(req.params['id']));
+  discardDraftRecord(d.id);
+  await writeAudit({ profile_id: d.profile_id, item_id: d.id, item_label: 'mail:draft-discarded', action: 'delete', caller: 'ui', ip: req.callerIp });
+  ok(res, { discarded: true });
+}));
 
 // ─── MCP Agent REST endpoints ─────────────────────────────────────────────────
 

@@ -2,18 +2,55 @@ import * as api from '../client.js';
 import { toast } from './toast.js';
 import { escHtml } from '../app.js';
 import type { AgentKey, AgentKeyCreated } from '../../shared/types.js';
+import { icon } from '../icons.js';
+
+type ToolDef = { name: string; ic: Parameters<typeof icon>[0]; desc: string; write?: boolean; color: string };
+
+/** What an agent can call. Kept in step with src/mcp/server.ts and src/mail/mcp-tools.ts. */
+const VAULT_TOOLS: ToolDef[] = [
+  { name: 'authenticate',        ic: 'fingerprint', color: '#6366f1', desc: 'Trade the agent key for a 6-hour scoped token. Only works while unlocked.' },
+  { name: 'list_accounts',       ic: 'layers',      color: '#8b5cf6', desc: 'Every account grouped by service: two Cloudflares, three GitHubs. No values.' },
+  { name: 'list_profiles',       ic: 'profile',     color: '#0ea5e9', desc: 'Profiles this key may read.' },
+  { name: 'list_secrets',        ic: 'list',        color: '#14b8a6', desc: 'Labels and metadata, filter by type or service. No values.' },
+  { name: 'get_secret',          ic: 'key',         color: '#f59e0b', desc: 'One decrypted value by id. Audited.' },
+  { name: 'get_secret_by_label', ic: 'search',      color: '#f97316', desc: 'Find by name, partial and case-insensitive. Audited.' },
+  { name: 'get_context',         ic: 'note',        color: '#eab308', desc: 'Load the profile\'s notes as agent instructions.' },
+  { name: 'list_mcp_servers',    ic: 'mcp',         color: '#a855f7', desc: 'MCP server configs stored in the profile.' },
+  { name: 'create_secret',       ic: 'plus',        color: '#ef4444', desc: 'Save a new secret.', write: true },
+];
+
+const MAIL_TOOLS: ToolDef[] = [
+  { name: 'mail_list_mailboxes', ic: 'inbox',     color: '#e11d48', desc: 'Connected mailboxes. Never their tokens.' },
+  { name: 'mail_search',         ic: 'search',    color: '#e11d48', desc: 'List or search a folder. Marked untrusted.' },
+  { name: 'mail_read',           ic: 'mail-open', color: '#e11d48', desc: 'One message as inert text.' },
+  { name: 'mail_draft',          ic: 'pencil',    color: '#e11d48', desc: 'Save a draft and get its content hash.', write: true },
+  { name: 'mail_send',           ic: 'send',      color: '#e11d48', desc: 'Send a saved draft exactly as shown, after you say so.', write: true },
+  { name: 'mail_label / move / archive', ic: 'archive', color: '#e11d48', desc: 'Low-risk triage.', write: true },
+];
+
+function toolCard(t: ToolDef): string {
+  return `<div class="tool-card">
+    <span class="brand-tile" style="width:32px;height:32px;--brand:${t.color}">${icon(t.ic, 15)}</span>
+    <div><code>${escHtml(t.name)}</code><span class="tool-tag ${t.write ? 'write' : 'read'}">${t.write ? 'write' : 'read'}</span>
+    <p>${escHtml(t.desc)}</p></div>
+  </div>`;
+}
 
 export async function renderAgents(root: HTMLElement) {
   root.innerHTML = `<div class="page">
     <div class="page-header">
-      <div class="page-title">Agent Keys</div>
-      <button class="btn-primary" id="btn-new-agent">+ New agent key</button>
+      <div>
+        <div class="page-title">Agents</div>
+        <div class="page-subtitle">Agent keys let Claude, Cursor, Kiro and others read the profiles you allow, only while the vault is unlocked.</div>
+      </div>
+      <button class="btn-primary btn-icon" id="btn-new-agent">${icon('plus', 14)} New agent key</button>
     </div>
-    <p class="text-muted text-sm" style="margin-bottom:16px">
-      Agent keys allow AI agents (Freebuff, Kiro, Antigravity) to read credentials after you've unlocked the vault.
-      Each key is shown once �?store it in the agent's MCP config immediately.
-    </p>
     <div id="agents-list"></div>
+
+    <div class="section-title">Tools your agents get</div>
+    <div class="tool-grid">${VAULT_TOOLS.map(toolCard).join('')}</div>
+    <div class="section-title">Mail tools <span style="text-transform:none;letter-spacing:0;font-weight:500">(when MAIL_ENABLED=true)</span></div>
+    <div class="tool-grid">${MAIL_TOOLS.map(toolCard).join('')}</div>
   </div>`;
 
   const listEl = root.querySelector<HTMLElement>('#agents-list')!;
@@ -26,18 +63,23 @@ export async function renderAgents(root: HTMLElement) {
 
   function renderList() {
     if (!agents.length) {
-      listEl.innerHTML = `<p class="text-muted">No agent keys yet.</p>`;
+      listEl.innerHTML = `<div class="empty-state empty-hero" style="padding:36px 24px">
+        <div class="empty-art">${icon('robot', 28)}</div>
+        <div class="empty-title">No agents connected yet</div>
+        <div class="empty-desc">Create a key, then on Windows double-click <code>connect-claude.bat</code> and paste it. Other agents: run <code>npm run vaultf -- mcp-config</code> for a ready-to-paste config.</div>
+      </div>`;
       return;
     }
     listEl.innerHTML = agents.map(a => {
       const revoked = a.revoked_at !== null;
       return `
         <div class="agent-row" style="${revoked ? 'opacity:0.5' : ''}">
+          <span class="brand-tile" style="width:34px;height:34px;--brand:${revoked ? '#9ca3af' : '#6366f1'}">${icon('robot', 16)}</span>
           <div class="agent-name" style="flex:1">${escHtml(a.name)}</div>
           <div>
-            ${a.profiles.map(p => `<span class="badge badge-credential" style="margin-right:4px;font-size:11px">${escHtml(p)}</span>`).join('')}
+            ${a.profiles.map(p => `<span class="badge badge-credential" style="margin-right:4px;font-size:11px">${p === '*' ? 'all profiles' : escHtml(p)}</span>`).join('')}
           </div>
-          <span class="badge ${a.can_write ? 'badge-mcp' : 'badge-env'}">${a.can_write ? '✏️ read-write' : '👁 read-only'}</span>
+          <span class="badge ${a.can_write ? 'badge-mcp' : 'badge-env'}">${a.can_write ? `${icon('pencil', 11)}&nbsp;read-write` : `${icon('eye', 11)}&nbsp;read-only`}</span>
           <span class="agent-status text-muted">${a.last_used_at ? `Last used ${timeAgo(a.last_used_at)}` : 'Never used'}</span>
           ${!revoked
             ? `<button class="btn-danger btn-sm" data-revoke="${a.id}">Revoke</button>`
@@ -69,7 +111,7 @@ export async function renderAgents(root: HTMLElement) {
   await refresh();
 }
 
-function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void) {
+function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void | Promise<void>) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.innerHTML = `
@@ -77,17 +119,18 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void) {
       <div class="modal-title">New Agent Key</div>
       <div class="form-row">
         <label>Agent Name</label>
-        <input id="a-name" placeholder="freebuff" />
+        <input id="a-name" placeholder="e.g. claude-code" autocomplete="off" />
       </div>
       <div class="form-row">
-        <label>Allowed Profiles (comma-separated)</label>
-        <input id="a-profiles" placeholder="profile-slug-1, profile-slug-2" />
-        <div style="font-size:11px;color:var(--muted);margin-top:4px">Use the profile slugs shown in the sidebar. Leave blank to allow all.</div>
+        <label>Allowed Profiles</label>
+        <div id="a-profiles" style="display:flex;flex-direction:column;gap:6px;font-size:13px">
+          <span class="text-muted">Loading profiles...</span>
+        </div>
       </div>
       <div class="form-row">
-        <label>
-          <input type="checkbox" id="a-write" style="width:auto;margin-right:6px" />
-          Allow write access (agent can create secrets)
+        <label style="display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0">
+          <input type="checkbox" id="a-write" />
+          Allow write access (create secrets, save mail drafts, label/move mail)
         </label>
       </div>
       <div class="modal-actions">
@@ -97,34 +140,62 @@ function openNewAgentModal(onCreated: (a: AgentKeyCreated) => void) {
     </div>
   `;
   document.body.appendChild(overlay);
+  overlay.querySelector<HTMLInputElement>('#a-name')?.focus();
+
+  const profBox = overlay.querySelector<HTMLElement>('#a-profiles')!;
+  api.listProfiles().then(profiles => {
+    if (!profiles.length) { profBox.innerHTML = '<span class="text-muted">Create a profile first.</span>'; return; }
+    profBox.innerHTML = `
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:600;margin:0">
+        <input type="checkbox" id="a-all-profiles" />
+        All profiles <span class="text-muted" style="font-weight:400;font-size:12px">(including ones you add later)</span>
+      </label>` + profiles.map(p => `
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:400;margin:0">
+        <input type="checkbox" data-profile-check value="${escHtml(p.id)}" ${profiles.length === 1 ? 'checked' : ''} />
+        <span class="profile-dot" style="background:${escHtml(p.color)}"></span>
+        ${escHtml(p.display)} <span class="text-muted mono" style="font-size:11px">${escHtml(p.id)}</span>
+      </label>`).join('');
+    const all = profBox.querySelector<HTMLInputElement>('#a-all-profiles')!;
+    const singles = [...profBox.querySelectorAll<HTMLInputElement>('input[data-profile-check]')];
+    all.addEventListener('change', () => {
+      for (const c of singles) { c.disabled = all.checked; if (all.checked) c.checked = true; }
+    });
+  }).catch(() => { profBox.innerHTML = '<span class="text-danger">Could not load profiles.</span>'; });
+
+  const close = () => overlay.remove();
 
   async function create() {
+    const btn      = overlay.querySelector<HTMLButtonElement>('#a-create')!;
     const name     = (overlay.querySelector<HTMLInputElement>('#a-name')?.value ?? '').trim();
-    const profRaw  = overlay.querySelector<HTMLInputElement>('#a-profiles')?.value ?? '';
     const canWrite = overlay.querySelector<HTMLInputElement>('#a-write')?.checked ?? false;
-    const profiles = profRaw.split(',').map(s => s.trim()).filter(Boolean);
+    const allProfiles = overlay.querySelector<HTMLInputElement>('#a-all-profiles')?.checked ?? false;
+    const profiles = allProfiles ? ['*']
+      : [...overlay.querySelectorAll<HTMLInputElement>('input[data-profile-check]:checked')].map(c => c.value);
 
-    if (!name)             { toast('Name required', 'error'); return; }
-    if (!profiles.length)  { toast('At least one profile required', 'error'); return; }
+    if (!name)            { toast('Name required', 'error'); return; }
+    if (!profiles.length) { toast('Pick at least one profile', 'error'); return; }
 
+    btn.disabled = true;
     try {
       const created = await api.createAgent({ name, profiles, can_write: canWrite });
-      overlay.remove();
-      onCreated(created);
+      close();
+      await onCreated(created);
     } catch (e: unknown) {
       toast(e instanceof Error ? e.message : 'Failed', 'error');
+      btn.disabled = false;
     }
   }
 
   overlay.querySelector('#a-create')?.addEventListener('click', create);
-  overlay.querySelector('#a-cancel')?.addEventListener('click', () => overlay.remove());
+  overlay.querySelector('#a-cancel')?.addEventListener('click', close);
+  overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); if (e.key === 'Enter') void create(); });
 }
 
 function showKeyOnce(agent: AgentKeyCreated) {
   // Detect install path relative to this page's origin for a sensible default
   const isWin = navigator.platform.startsWith('Win');
   const defaultPath = isWin
-    ? 'D:\\\\Vault_F\\\\dist\\\\mcp\\\\stdio.js'
+    ? 'C:\\\\path\\\\to\\\\vaultf\\\\dist\\\\mcp\\\\stdio.js'
     : '/path/to/VaultF/dist/mcp/stdio.js';
   const sessionFile = isWin
     ? '%LOCALAPPDATA%\\\\VaultF\\\\sessions\\\\current.token'
@@ -137,9 +208,6 @@ function showKeyOnce(agent: AgentKeyCreated) {
         args: [defaultPath],
         env: {
           VAULTF_AGENT_KEY: agent.raw_key,
-          // Optional — the MCP server reads the session file automatically
-          // from the default location. Set this only if your data dir is custom.
-          VAULT_DATA_DIR: '(optional — only needed if you changed VAULT_DATA_DIR in .env)',
         },
       },
     },
@@ -160,7 +228,7 @@ function showKeyOnce(agent: AgentKeyCreated) {
       <label>mcp.json snippet</label>
       <p style="font-size:11px;color:var(--muted);margin-bottom:6px">
         Replace the <code>args</code> path with the actual path to your built VaultF server.
-        The agent reads the session token automatically — no <code>VAULTF_SESSION_FILE</code> needed.
+        VaultF must be running and unlocked; the bridge reads the session token automatically. If you changed <code>VAULT_DATA_DIR</code> or <code>PORT</code>, add the same values to <code>env</code>.
       </p>
       <pre id="snippet-pre" style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px;font-size:11px;overflow:auto;color:var(--text);max-height:240px">${escHtml(JSON.stringify(snippet, null, 2))}</pre>
 

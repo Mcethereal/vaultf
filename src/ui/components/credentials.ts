@@ -2,6 +2,9 @@
 import { toast } from './toast.js';
 import { escHtml } from '../app.js';
 import type { SecretSummary, SecretCategory, CredentialSubtype, SecretMeta } from '../../shared/types.js';
+import { icon } from '../icons.js';
+import { brandTile } from '../brand.js';
+import { getProvider, detectProvider, PROVIDERS } from '../../shared/providers.js';
 
 // ─── Category display config ─────────────────────────────────────────────────
 
@@ -11,6 +14,7 @@ const CAT_LABEL: Record<SecretCategory, string> = {
   note:       'Note / Context',
   mcp:        'MCP Server',
   file:       'File / Cert',
+  mail_oauth: 'Mailbox',
 };
 
 const CAT_DESC: Record<SecretCategory, string> = {
@@ -19,6 +23,7 @@ const CAT_DESC: Record<SecretCategory, string> = {
   note:       'Free-text note or agent context (supports markdown)',
   mcp:        'MCP server config (command + args + env)',
   file:       'File path, certificate, PEM, or config snippet',
+  mail_oauth: 'Connected mailbox (managed on the Mail page)',
 };
 
 const SUBTYPES: Array<{ value: CredentialSubtype; label: string }> = [
@@ -33,6 +38,15 @@ const SUBTYPES: Array<{ value: CredentialSubtype; label: string }> = [
   { value: 'other',              label: 'Other' },
 ];
 
+const CAT_ICON: Record<SecretCategory, Parameters<typeof icon>[0]> = {
+  credential: 'key',
+  env:        'env',
+  note:       'note',
+  mcp:        'mcp',
+  file:       'file',
+  mail_oauth: 'mail',
+};
+
 const CATEGORIES: SecretCategory[] = ['credential', 'env', 'note', 'mcp', 'file'];
 
 // ─── Main view ───────────────────────────────────────────────────────────────
@@ -43,70 +57,148 @@ export async function renderCredentials(root: HTMLElement, profileId: string) {
     return;
   }
 
+  let view: 'grid' | 'services' = (localStorage.getItem('vaultf-cred-view') as 'grid' | 'services') ?? 'grid';
+  let providerFilter = '';
+
   root.innerHTML = `<div class="page">
     <div class="page-header">
-      <div class="page-title">Credentials</div>
-      <button class="btn-primary" id="btn-add-secret">+ Add secret</button>
+      <div>
+        <div class="page-title">Credentials</div>
+        <div class="page-subtitle" id="cred-summary">&nbsp;</div>
+      </div>
+      <button class="btn-primary btn-icon" id="btn-add-secret">${icon('plus', 14)} Add secret</button>
     </div>
-    <div class="flex gap-2" style="margin-bottom:16px">
-      <input id="search-input" placeholder="Search..." style="max-width:220px" />
-      <select id="cat-filter">
+    <div id="service-strip" class="service-strip"></div>
+    <div class="toolbar">
+      <div class="search-box">${icon('search', 14)}<input id="search-input" placeholder="Search names and tags..." /></div>
+      <select id="cat-filter" style="max-width:170px">
         <option value="">All types</option>
         ${CATEGORIES.map(c => `<option value="${c}">${CAT_LABEL[c]}</option>`).join('')}
       </select>
+      <div class="seg" role="tablist">
+        <button data-view="grid" title="All items">${icon('list', 14)} All</button>
+        <button data-view="services" title="Group accounts by service">${icon('connectors', 14)} By service</button>
+      </div>
     </div>
-    <div id="secrets-grid" class="secret-grid"></div>
+    <div id="secrets-grid"></div>
   </div>`;
 
   const grid = root.querySelector<HTMLElement>('#secrets-grid')!;
+  const strip = root.querySelector<HTMLElement>('#service-strip')!;
   let secrets: SecretSummary[] = [];
 
   async function refresh() {
     secrets = await api.listSecrets(profileId).catch(() => []);
+    renderStrip();
     renderGrid();
+  }
+
+  function providerCounts(): Array<[string, number]> {
+    const m = new Map<string, number>();
+    for (const s of secrets) if (s.provider) m.set(s.provider, (m.get(s.provider) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }
+
+  function renderStrip() {
+    const counts = providerCounts();
+    const summary = root.querySelector<HTMLElement>('#cred-summary');
+    if (summary) {
+      summary.textContent = secrets.length
+        ? `${secrets.length} item${secrets.length === 1 ? '' : 's'} across ${counts.length} service${counts.length === 1 ? '' : 's'}, encrypted at rest`
+        : 'Nothing stored in this profile yet';
+    }
+    strip.innerHTML = counts.length ? counts.map(([id, n]) => `
+      <button class="service-chip ${providerFilter === id ? 'active' : ''}" data-provider="${escHtml(id)}">
+        ${brandTile(id, 22)}<span>${escHtml(getProvider(id)?.name ?? id)}</span><span class="chip-count">${n}</span>
+      </button>`).join('') : '';
+    strip.querySelectorAll<HTMLElement>('[data-provider]').forEach(b => b.addEventListener('click', () => {
+      providerFilter = providerFilter === b.dataset['provider'] ? '' : b.dataset['provider']!;
+      renderStrip();
+      renderGrid();
+    }));
+  }
+
+  function card(s: SecretSummary): string {
+    const sub   = s.metadata.subtype ? `<span class="meta-chip">${escHtml(s.metadata.subtype)}</span>` : '';
+    const url   = s.metadata.url_normalized ? `<span>${escHtml(s.metadata.url_normalized)}</span>` : '';
+    const user  = s.metadata.username ? `<span>${icon('profile', 11)} ${escHtml(s.metadata.username)}</span>` : '';
+    const vname = s.metadata.var_name ? `<span class="mono text-xs">${escHtml(s.metadata.var_name)}</span>` : '';
+    const tile  = s.provider
+      ? brandTile(s.provider, 38)
+      : `<span class="brand-tile cat-tile-icon cat-${s.category}" style="width:38px;height:38px">${icon(CAT_ICON[s.category], 18)}</span>`;
+    return `
+      <div class="card secret-card" data-id="${s.id}" style="--brand:${escHtml(getProvider(s.provider)?.color ?? 'var(--accent)')}">
+        <div class="secret-card-top">
+          ${tile}
+          <div class="secret-card-head">
+            <div class="secret-card-label">${escHtml(s.label)}</div>
+            <div class="secret-card-sub"><span class="badge badge-${s.category}">${CAT_LABEL[s.category]}</span>${sub}</div>
+          </div>
+          <button class="btn-ghost btn-xs card-delete" data-delete="${s.id}" title="Delete">${icon('trash', 13)}</button>
+        </div>
+        <div class="secret-card-meta">${url}${user}${vname}
+          <span style="margin-left:auto">${timeAgo(s.updated_at)}</span>
+        </div>
+      </div>`;
   }
 
   function renderGrid() {
     const q   = (root.querySelector<HTMLInputElement>('#search-input')?.value ?? '').toLowerCase();
     const cat = (root.querySelector<HTMLSelectElement>('#cat-filter')?.value ?? '') as SecretCategory | '';
+    root.querySelectorAll<HTMLElement>('[data-view]').forEach(b => b.classList.toggle('active', b.dataset['view'] === view));
     const filtered = secrets.filter(s =>
-      (!q || s.label.toLowerCase().includes(q) || (s.metadata.tags ?? []).some(t => t.toLowerCase().includes(q))) &&
-      (!cat || s.category === cat)
+      (!q || s.label.toLowerCase().includes(q) || (s.metadata.tags ?? []).some(t => t.toLowerCase().includes(q))
+          || (getProvider(s.provider)?.name.toLowerCase().includes(q) ?? false)) &&
+      (!cat || s.category === cat) &&
+      (!providerFilter || s.provider === providerFilter)
     );
 
     if (!filtered.length) {
+      grid.className = '';
       grid.innerHTML = secrets.length === 0
-        ? `<div class="empty-state" style="grid-column:1/-1">
-             <div class="empty-icon">&#x1F5C4;</div>
-             <div class="empty-title">No secrets yet</div>
-             <div class="empty-desc">Click <strong>+ Add secret</strong> to store your first credential.</div>
+        ? `<div class="empty-state empty-hero">
+             <div class="empty-art">${icon('vault', 30)}</div>
+             <div class="empty-title">Your vault is ready</div>
+             <div class="empty-desc">Add an API key, token or note, or pick a service from Connectors to get the right fields and a link to where the token lives.</div>
+             <div class="flex gap-2" style="margin-top:16px;justify-content:center">
+               <button class="btn-primary" data-empty-add>${icon('plus', 14)} Add secret</button>
+               <a class="btn-ghost" href="#connectors">${icon('connectors', 14)} Browse connectors</a>
+             </div>
            </div>`
-        : `<div class="empty-state" style="grid-column:1/-1">
-             <div class="empty-icon">&#x1F50D;</div>
+        : `<div class="empty-state">
+             <div class="empty-art">${icon('search', 26)}</div>
              <div class="empty-title">No matches</div>
-             <div class="empty-desc">Try a different search or category.</div>
+             <div class="empty-desc">Try a different search, type or service.</div>
            </div>`;
+      grid.querySelector('[data-empty-add]')?.addEventListener('click', () => openAddModal(profileId, refresh));
       return;
     }
 
-    grid.innerHTML = filtered.map(s => {
-      const sub   = s.metadata.subtype ? `<span class="text-xs text-muted">${escHtml(s.metadata.subtype)}</span>` : '';
-      const url   = s.metadata.url_normalized ? `<span>${escHtml(s.metadata.url_normalized)}</span>` : '';
-      const user  = s.metadata.username ? `<span>${escHtml(s.metadata.username)}</span>` : '';
-      const vname = s.metadata.var_name ? `<span class="mono text-xs">${escHtml(s.metadata.var_name)}</span>` : '';
-      return `
-        <div class="card secret-card" data-id="${s.id}">
-          <div class="secret-card-top">
-            <span class="badge badge-${s.category}">${CAT_LABEL[s.category]}</span>
-            <button class="btn-ghost btn-xs" data-delete="${s.id}">&#x2715;</button>
-          </div>
-          <div class="secret-card-label">${escHtml(s.label)}</div>
-          ${sub ? `<div>${sub}</div>` : ''}
-          <div class="secret-card-meta">${url}${user}${vname}
-            <span style="margin-left:auto">${timeAgo(s.updated_at)}</span>
-          </div>
-        </div>`;
-    }).join('');
+    if (view === 'services') {
+      const groups = new Map<string, SecretSummary[]>();
+      for (const s of filtered) {
+        const k = s.provider ?? '';
+        groups.set(k, [...(groups.get(k) ?? []), s]);
+      }
+      const order = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : (getProvider(a)?.name ?? a).localeCompare(getProvider(b)?.name ?? b)));
+      grid.className = 'service-groups';
+      grid.innerHTML = order.map(k => {
+        const items = groups.get(k)!;
+        const p = getProvider(k);
+        return `
+          <section class="service-group">
+            <header>
+              ${k ? brandTile(k, 28) : `<span class="brand-tile" style="width:28px;height:28px">${icon('key', 14)}</span>`}
+              <span class="service-name">${escHtml(p?.name ?? 'Other')}</span>
+              <span class="chip-count">${items.length} ${items.length === 1 ? 'item' : 'items'}</span>
+            </header>
+            <div class="secret-grid">${items.map(card).join('')}</div>
+          </section>`;
+      }).join('');
+    } else {
+      grid.className = 'secret-grid';
+      grid.innerHTML = filtered.map(card).join('');
+    }
 
     grid.querySelectorAll<HTMLElement>('.secret-card').forEach(el => {
       el.addEventListener('click', e => {
@@ -130,6 +222,11 @@ export async function renderCredentials(root: HTMLElement, profileId: string) {
 
   root.querySelector('#search-input')?.addEventListener('input', renderGrid);
   root.querySelector('#cat-filter')?.addEventListener('change', renderGrid);
+  root.querySelectorAll<HTMLElement>('[data-view]').forEach(b => b.addEventListener('click', () => {
+    view = b.dataset['view'] as 'grid' | 'services';
+    localStorage.setItem('vaultf-cred-view', view);
+    renderGrid();
+  }));
   root.querySelector('#btn-add-secret')?.addEventListener('click', () => openAddModal(profileId, refresh));
 
   await refresh();
@@ -149,15 +246,28 @@ function openAddModal(profileId: string, onDone: () => void) {
         <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px" id="cat-picker">
           ${CATEGORIES.map((c, i) => `
             <div class="cat-tile ${i === 0 ? 'selected' : ''}" data-cat="${c}" title="${CAT_DESC[c]}">
-              <div style="font-weight:600;font-size:12px">${CAT_LABEL[c]}</div>
+              <div class="cat-tile-glyph">${icon(CAT_ICON[c], 16)}</div>
+              <div style="font-weight:600;font-size:11.5px">${CAT_LABEL[c]}</div>
             </div>`).join('')}
         </div>
         <input type="hidden" id="m-cat" value="credential" />
       </div>
 
-      <div class="form-row">
-        <label>Name / Label</label>
-        <input id="m-label" placeholder="e.g. GitHub Personal Token" />
+      <div class="form-row-2">
+        <div>
+          <label>Name / Label</label>
+          <input id="m-label" placeholder="e.g. GitHub - work account" />
+        </div>
+        <div>
+          <label>Service</label>
+          <div class="service-select">
+            <span id="m-provider-tile">${brandTile(null, 26, '?')}</span>
+            <select id="m-provider">
+              <option value="">Auto-detect</option>
+              ${PROVIDERS.map(p => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('')}
+            </select>
+          </div>
+        </div>
       </div>
 
       <div id="m-subtype-row" class="form-row">
@@ -175,7 +285,7 @@ function openAddModal(profileId: string, onDone: () => void) {
           <button type="button" id="toggle-value" title="Show/hide"
             style="position:absolute;right:0;top:0;bottom:0;width:40px;background:none;border:none;
                    color:var(--muted);cursor:pointer;font-size:14px;border-left:1px solid var(--border)">
-            &#x1F441;
+            ${icon('eye', 15)}
           </button>
         </div>
       </div>
@@ -225,6 +335,7 @@ function openAddModal(profileId: string, onDone: () => void) {
       note: 'Content (markdown supported)',
       mcp: 'Display value (optional)',
       file: 'File path or content',
+      mail_oauth: '',
     };
     valueLabel.textContent = labelMap[cat];
     valueInput.placeholder = cat === 'note' ? 'Write your note here...' : 'Paste secret value';
@@ -287,6 +398,23 @@ function openAddModal(profileId: string, onDone: () => void) {
     tile.addEventListener('click', () => switchCategory(tile.dataset['cat'] as SecretCategory));
   });
 
+  // Live service preview: explicit choice wins, else detect from name and URL
+  const providerSel = overlay.querySelector<HTMLSelectElement>('#m-provider')!;
+  const providerTile = overlay.querySelector<HTMLElement>('#m-provider-tile')!;
+  function updateProviderTile() {
+    const id = providerSel.value || detectProvider({
+      label: overlay.querySelector<HTMLInputElement>('#m-label')?.value,
+      url: overlay.querySelector<HTMLInputElement>('#m-url')?.value,
+    });
+    providerTile.innerHTML = brandTile(id, 26, '?');
+    providerSel.options[0]!.text = !providerSel.value && id ? `Auto: ${getProvider(id)?.name}` : 'Auto-detect';
+  }
+  providerSel.addEventListener('change', updateProviderTile);
+  overlay.addEventListener('input', e => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'm-label' || t.id === 'm-url') updateProviderTile();
+  });
+
   // Init with credential
   switchCategory('credential');
   subtypeRow.style.display = '';
@@ -323,6 +451,7 @@ function openAddModal(profileId: string, onDone: () => void) {
     const argsRaw = overlay.querySelector<HTMLInputElement>('#m-args')?.value.trim() ?? '';
 
     const meta: SecretMeta = {
+      provider:     providerSel.value || undefined,
       subtype:      (overlay.querySelector<HTMLSelectElement>('#m-subtype')?.value as CredentialSubtype) || undefined,
       url:          overlay.querySelector<HTMLInputElement>('#m-url')?.value      || undefined,
       username:     overlay.querySelector<HTMLInputElement>('#m-username')?.value || undefined,
@@ -370,11 +499,17 @@ async function openSecretModal(id: string, onDone: () => void) {
   overlay.innerHTML = `
     <div class="modal" style="max-width:520px">
       <div class="flex justify-between items-center" style="margin-bottom:16px">
+        <div class="flex items-center gap-3">
+        ${(() => {
+          const pid = detectProvider({ label: s.label, provider: s.metadata.provider, tags: s.metadata.tags, url: s.metadata.url, url_normalized: s.metadata.url_normalized });
+          return pid ? brandTile(pid, 42) : `<span class="brand-tile cat-tile-icon cat-${s.category}" style="width:42px;height:42px">${icon(CAT_ICON[s.category], 20)}</span>`;
+        })()}
         <div>
           <div style="font-weight:600;font-size:16px">${escHtml(s.label)}</div>
           <span class="badge badge-${s.category}" style="font-size:11px;margin-top:4px">${CAT_LABEL[s.category]}${sub}</span>
         </div>
-        <button class="btn-ghost btn-sm" id="btn-close">x</button>
+        </div>
+        <button class="btn-ghost btn-sm" id="btn-close" title="Close">${icon('x', 14)}</button>
       </div>
 
       <div style="margin-bottom:16px">
@@ -383,7 +518,7 @@ async function openSecretModal(id: string, onDone: () => void) {
           Click to reveal
         </div>
         <div class="flex gap-2" style="margin-top:8px">
-          <button class="btn-ghost btn-sm" id="btn-copy">Copy (30s clear)</button>
+          <button class="btn-ghost btn-sm btn-icon" id="btn-copy">${icon('copy', 13)} Copy (30s clear)</button>
         </div>
         <div class="reveal-timer" id="reveal-timer"></div>
       </div>

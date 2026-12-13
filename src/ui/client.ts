@@ -14,6 +14,15 @@ import type {
   UpdateSecretInput,
   SessionStatus,
 } from '../shared/types.js';
+import type { MailboxSummary, SendMode } from '../mail/types.js';
+
+export type { MailboxSummary, SendMode, Profile };
+
+export interface PendingDraft {
+  id: string; from: string; to: string[]; cc: string[]; bcc: string[];
+  subject: string; body: string; format: 'text' | 'html'; content_hash: string;
+  approved_at: number | null; created_by: string; created_at: number;
+}
 
 let _sessionToken: string | null = null;
 
@@ -26,12 +35,25 @@ const BASE = '/api';
 async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (_sessionToken) headers['Authorization'] = `Bearer ${_sessionToken}`;
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const json = await res.json() as { ok: boolean; data?: T; error?: string };
+  const SERVER_DOWN = 'VaultF server is not running. Close the VaultF windows and start run.bat again.';
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error(SERVER_DOWN);
+  }
+  const text = await res.text();
+  let json: { ok: boolean; data?: T; error?: string };
+  try {
+    json = JSON.parse(text) as typeof json;
+  } catch {
+    // The UI dev server answers with an empty 5xx when the API on port 4737 is down
+    throw new Error(res.status >= 500 ? SERVER_DOWN : `Unexpected response from VaultF (HTTP ${res.status})`);
+  }
   if (!json.ok) throw new Error(json.error ?? 'Request failed');
   return json.data as T;
 }
@@ -42,9 +64,15 @@ export const status = () => req<SessionStatus & { initialized: boolean }>('GET',
 // Auth
 export const initialize = (passphrase: string, first_profile?: string) =>
   req<{ message: string }>('POST', '/init', { passphrase, first_profile });
+export const wipe = (passphrase: string) => req<{ wiped: boolean }>('POST', '/wipe', { passphrase, confirm: 'WIPE' });
+export const lock = () => req<{ message: string }>('POST', '/lock');
 export const unlock = (passphrase: string) => req<{ session_token: string }>('POST', '/unlock', { passphrase });
-export const changePassphrase = (old_passphrase: string, new_passphrase: string) =>
-  req<{ message: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase });
+export const changePassphrase = async (old_passphrase: string, new_passphrase: string) => {
+  const r = await req<{ message: string; session_token: string }>('POST', '/change-passphrase', { old_passphrase, new_passphrase });
+  // The server starts a new session with the re-derived key; keep the UI signed in
+  setSessionToken(r.session_token);
+  return r;
+};
 
 // Profiles
 export const listProfiles = () => req<Profile[]>('GET', '/profiles');
@@ -76,3 +104,18 @@ export const getAudit = (params: { limit?: number; offset?: number; profile_id?:
   if (params.caller)     q.set('caller',     params.caller);
   return req<{ entries: AuditEntry[]; total: number }>('GET', `/audit?${q}`);
 };
+
+// Mail
+export const mailStatus = () => req<{ enabled: boolean; regions: string[]; scopes: string }>('GET', '/mail/status');
+export const listMailboxes = (profileId: string) => req<MailboxSummary[]>('GET', `/profiles/${profileId}/mailboxes`);
+export const connectMailbox = (profileId: string, d: {
+  email: string; region: string; client_id: string; client_secret: string;
+  label?: string; grant_code?: string; refresh_token?: string;
+}) => req<MailboxSummary>('POST', `/profiles/${profileId}/mailboxes`, d);
+export const testMailbox = (id: string) => req<{ ok: true; folders: number }>('POST', `/mailboxes/${id}/test`);
+export const updateMailbox = (id: string, d: { label?: string; send_mode?: SendMode; sends_per_hour?: number; recipient_allowlist?: string[] }) =>
+  req<MailboxSummary>('PUT', `/mailboxes/${id}`, d);
+export const removeMailbox = (id: string) => req<{ deleted: boolean }>('DELETE', `/mailboxes/${id}`);
+export const listPendingDrafts = (mailboxId: string) => req<PendingDraft[]>('GET', `/mailboxes/${mailboxId}/drafts`);
+export const approveDraft = (id: string) => req<{ approved: boolean }>('POST', `/mail/drafts/${id}/approve`);
+export const discardDraft = (id: string) => req<{ discarded: boolean }>('DELETE', `/mail/drafts/${id}`);

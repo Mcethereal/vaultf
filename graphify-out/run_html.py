@@ -7,7 +7,7 @@ extraction = json.loads(Path('graphify-out/.graphify_extract.json').read_text(en
 analysis   = json.loads(Path('graphify-out/.graphify_analysis.json').read_text(encoding='utf-8'))
 labels     = json.loads(Path('graphify-out/.graphify_labels.json').read_text(encoding='utf-8'))
 
-G           = build_from_json(extraction, root='D:/Vault_F', directed=False)
+G           = build_from_json(extraction, root=str(Path.cwd()), directed=False)
 communities = {int(k): v for k, v in analysis['communities'].items()}
 int_labels  = {int(k): v for k, v in labels.items()}
 

@@ -3,9 +3,33 @@
   "version": "0.1.0",
   "description": "Local-first encrypted identity vault for AI agents",
   "license": "MIT",
+  "author": "Mcethereal",
+  "homepage": "https://github.com/Mcethereal/vaultf#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mcethereal/vaultf.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Mcethereal/vaultf/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "secrets",
+    "credentials",
+    "vault",
+    "password-manager",
+    "local-first",
+    "encryption",
+    "cli"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"
+  },
+  "bin": {
+    "vaultf": "dist/cli/index.js"
   },
   "scripts": {
     "postinstall": "node scripts/patch-sodium.mjs",
@@ -19,7 +43,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit",
-    "mcp:stdio": "tsx src/mcp/stdio.ts"
+    "mcp:stdio": "tsx src/mcp/stdio.ts",
+    "vaultf": "tsx src/cli/index.ts",
+    "brands": "node scripts/gen-brands.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

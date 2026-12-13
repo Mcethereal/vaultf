@@ -48,3 +48,4 @@ Thumbs.db
 # Internal design docs
 docs/
 
+graphify-out/manifest.json

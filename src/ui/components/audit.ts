@@ -6,6 +6,9 @@ const ACTION_COLORS: Record<AuditAction, string> = {
   read: 'var(--accent)', list: 'var(--muted)', unlock: 'var(--success)',
   lock: 'var(--warn)', create: 'var(--success)', update: 'var(--accent)',
   delete: 'var(--danger)', agent_auth: 'var(--accent)',
+  mail_list: 'var(--muted)', mail_search: 'var(--muted)', mail_read: 'var(--accent)',
+  mail_draft: 'var(--accent)', mail_send: 'var(--warn)', mail_update: 'var(--accent)',
+  mail_denied: 'var(--danger)',
 };
 
 export async function renderAudit(root: HTMLElement, profileId: string | null) {
@@ -21,9 +24,6 @@ export async function renderAudit(root: HTMLElement, profileId: string | null) {
       <select id="f-caller" style="max-width:160px">
         <option value="">All callers</option>
         <option value="ui">ui</option>
-        <option value="freebuff">freebuff</option>
-        <option value="kiro">kiro</option>
-        <option value="antigravity">antigravity</option>
       </select>
     </div>
     <div style="overflow-x:auto">
@@ -49,6 +49,16 @@ export async function renderAudit(root: HTMLElement, profileId: string | null) {
     profileFilter.appendChild(opt);
   });
 
+  // Callers = the UI plus every agent key name (revoked ones too, for history)
+  const callerFilter = root.querySelector<HTMLSelectElement>('#f-caller')!;
+  const agents = await api.listAgents().catch(() => []);
+  [...new Set(agents.map(a => a.name))].sort().forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    callerFilter.appendChild(opt);
+  });
+
   let page = 0;
   const limit = 50;
 
@@ -71,7 +81,7 @@ export async function renderAudit(root: HTMLElement, profileId: string | null) {
       return `
         <tr>
           <td class="mono text-sm text-muted">${new Date(e.ts).toLocaleString()}</td>
-          <td><span style="color:${ACTION_COLORS[e.action]};font-weight:500">${e.action}</span></td>
+          <td><span style="color:${ACTION_COLORS[e.action] ?? 'var(--muted)'};font-weight:500">${escHtml(e.action)}</span></td>
           <td class="text-sm">${profileCell}</td>
           <td class="text-sm" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
               title="${escHtml(e.item_label ?? '')}">${itemCell}</td>

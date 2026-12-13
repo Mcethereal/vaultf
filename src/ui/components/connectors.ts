@@ -8,6 +8,9 @@ import * as api from '../client.js';
 import { toast } from './toast.js';
 import { escHtml } from '../app.js';
 import type { SecretCategory, CredentialSubtype, SecretMeta } from '../../shared/types.js';
+import { brandTile } from '../brand.js';
+import { icon } from '../icons.js';
+import { getProvider } from '../../shared/providers.js';
 
 // ─── Connector definitions ────────────────────────────────────────────────────
 
@@ -21,6 +24,8 @@ interface Field {
 
 interface Connector {
   id: string;
+  /** Provider id from src/shared/providers.ts; saved on the secret so it groups and brands. */
+  provider?: string;
   name: string;
   logo: string;          // emoji or initials
   color: string;         // accent color
@@ -65,6 +70,7 @@ const CONNECTORS: Connector[] = [
   },
   {
     id: 'zoho-mail',
+    provider: 'zoho',
     name: 'Zoho Mail',
     logo: 'ZM',
     color: '#e42527',
@@ -81,6 +87,7 @@ const CONNECTORS: Connector[] = [
   },
   {
     id: 'gmail',
+    provider: 'google',
     name: 'Gmail / Google',
     logo: 'G',
     color: '#ea4335',
@@ -211,6 +218,109 @@ const CONNECTORS: Connector[] = [
     notes: 'Use IAM roles with least-privilege. Rotate regularly.',
   },
   {
+    id: 'digitalocean', name: 'DigitalOcean', logo: 'DO', color: '#0080ff',
+    category: 'credential', subtype: 'api-key',
+    description: 'Personal access token for Droplets, Spaces and the API.',
+    tokenUrl: 'https://cloud.digitalocean.com/account/api/tokens',
+    fields: [ { id: 'value', label: 'Personal Access Token', placeholder: 'dop_v1_xxxxxxxx', type: 'password' } ],
+  },
+  {
+    id: 'hetzner', name: 'Hetzner Cloud', logo: 'HZ', color: '#d50c2d',
+    category: 'credential', subtype: 'api-key',
+    description: 'Project API token for Hetzner Cloud servers.',
+    tokenUrl: 'https://console.hetzner.cloud/projects',
+    fields: [
+      { id: 'value', label: 'API Token', placeholder: 'xxxxxxxxxxxxxxxx', type: 'password' },
+      { id: 'extra-project', label: 'Project', placeholder: 'my-project', type: 'text', hint: 'Tokens are per project: Project, Security, API tokens' },
+    ],
+  },
+  {
+    id: 'gitlab', name: 'GitLab', logo: 'GL', color: '#fc6d26',
+    category: 'credential', subtype: 'api-key',
+    description: 'Personal access token for GitLab repos and CI.',
+    tokenUrl: 'https://gitlab.com/-/user_settings/personal_access_tokens',
+    fields: [
+      { id: 'value', label: 'Personal Access Token', placeholder: 'glpat-xxxxxxxxxxxx', type: 'password' },
+      { id: 'username', label: 'Username', placeholder: 'your-username', type: 'text' },
+    ],
+  },
+  {
+    id: 'docker', name: 'Docker Hub', logo: 'DK', color: '#2496ed',
+    category: 'credential', subtype: 'api-key',
+    description: 'Personal access token for pushing and pulling images.',
+    tokenUrl: 'https://app.docker.com/settings/personal-access-tokens',
+    fields: [
+      { id: 'value', label: 'Access Token', placeholder: 'dckr_pat_xxxxxxxx', type: 'password' },
+      { id: 'username', label: 'Docker ID', placeholder: 'your-docker-id', type: 'text' },
+    ],
+  },
+  {
+    id: 'openrouter', name: 'OpenRouter', logo: 'OR', color: '#6467f2',
+    category: 'credential', subtype: 'api-key',
+    description: 'One key for hundreds of models.',
+    tokenUrl: 'https://openrouter.ai/settings/keys',
+    fields: [ { id: 'value', label: 'API Key', placeholder: 'sk-or-v1-xxxxxxxx', type: 'password' } ],
+  },
+  {
+    id: 'huggingface', name: 'Hugging Face', logo: 'HF', color: '#ffd21e',
+    category: 'credential', subtype: 'api-key',
+    description: 'Access token for the Hub and Inference.',
+    tokenUrl: 'https://huggingface.co/settings/tokens',
+    fields: [ { id: 'value', label: 'Access Token', placeholder: 'hf_xxxxxxxx', type: 'password' } ],
+  },
+  {
+    id: 'slack', name: 'Slack', logo: 'SL', color: '#e01e5a',
+    category: 'credential', subtype: 'oauth-token',
+    description: 'Bot token for a Slack app.',
+    tokenUrl: 'https://api.slack.com/apps',
+    fields: [
+      { id: 'value', label: 'Bot User OAuth Token', placeholder: 'xoxb-xxxxxxxx', type: 'password' },
+      { id: 'extra-workspace', label: 'Workspace', placeholder: 'acme', type: 'text' },
+    ],
+  },
+  {
+    id: 'telegram', name: 'Telegram Bot', logo: 'TG', color: '#26a5e4',
+    category: 'credential', subtype: 'api-key',
+    description: 'Bot token from @BotFather.',
+    tokenUrl: 'https://t.me/BotFather',
+    fields: [
+      { id: 'value', label: 'Bot Token', placeholder: '123456789:AAxxxxxxxx', type: 'password' },
+      { id: 'username', label: 'Bot username', placeholder: '@my_bot', type: 'text' },
+    ],
+  },
+  {
+    id: 'resend', name: 'Resend', logo: 'RS', color: '#a1a1aa',
+    category: 'credential', subtype: 'api-key',
+    description: 'API key for sending transactional email.',
+    tokenUrl: 'https://resend.com/api-keys',
+    fields: [ { id: 'value', label: 'API Key', placeholder: 're_xxxxxxxx', type: 'password' } ],
+  },
+  {
+    id: 'stripe', name: 'Stripe', logo: 'ST', color: '#635bff',
+    category: 'credential', subtype: 'api-key',
+    description: 'Secret or restricted key for payments.',
+    tokenUrl: 'https://dashboard.stripe.com/apikeys',
+    fields: [
+      { id: 'value', label: 'Secret / Restricted Key', placeholder: 'rk_live_xxxxxxxx', type: 'password', hint: 'Prefer a restricted key with only the permissions the agent needs' },
+      { id: 'extra-mode', label: 'Mode', placeholder: 'test or live', type: 'text' },
+    ],
+  },
+  {
+    id: 'notion', name: 'Notion', logo: 'NO', color: '#a1a1aa',
+    category: 'credential', subtype: 'api-key',
+    description: 'Internal integration secret.',
+    tokenUrl: 'https://www.notion.so/profile/integrations',
+    fields: [ { id: 'value', label: 'Integration Secret', placeholder: 'ntn_xxxxxxxx', type: 'password' } ],
+    notes: 'Share each page or database with the integration, or it sees nothing.',
+  },
+  {
+    id: 'linear', name: 'Linear', logo: 'LN', color: '#5e6ad2',
+    category: 'credential', subtype: 'api-key',
+    description: 'Personal API key for issues and projects.',
+    tokenUrl: 'https://linear.app/settings/account/security',
+    fields: [ { id: 'value', label: 'API Key', placeholder: 'lin_api_xxxxxxxx', type: 'password' } ],
+  },
+  {
     id: 'custom-db',
     name: 'Database',
     logo: 'DB',
@@ -229,39 +339,53 @@ const CONNECTORS: Connector[] = [
 
 // Group connectors
 const GROUPS: Array<{ label: string; ids: string[] }> = [
-  { label: 'Infrastructure & Cloud',  ids: ['cloudflare', 'aws', 'netlify', 'vercel', 'supabase'] },
-  { label: 'AI Providers',            ids: ['openai', 'anthropic'] },
-  { label: 'Communication & Identity', ids: ['github', 'discord', 'gmail', 'zoho-mail', 'bitwarden'] },
+  { label: 'Infrastructure & Cloud',  ids: ['cloudflare', 'aws', 'vercel', 'netlify', 'supabase', 'digitalocean', 'hetzner'] },
+  { label: 'Code & Packages',         ids: ['github', 'gitlab', 'docker'] },
+  { label: 'AI Providers',            ids: ['openai', 'anthropic', 'openrouter', 'huggingface'] },
+  { label: 'Mail & Messaging',        ids: ['zoho-mail', 'gmail', 'discord', 'slack', 'telegram', 'resend'] },
+  { label: 'Work & Payments',         ids: ['stripe', 'notion', 'linear', 'bitwarden'] },
   { label: 'Data',                    ids: ['custom-db'] },
 ];
+
+/** Provider for a connector: explicit, else its id when that is a known provider. */
+function providerOf(c: Connector): string | null {
+  return c.provider ?? (getProvider(c.id) ? c.id : null);
+}
 
 // ─── Main render ──────────────────────────────────────────────────────────────
 
 export async function renderConnectors(root: HTMLElement, profileId: string) {
   const profiles = await api.listProfiles().catch(() => []);
+  const saved = new Map<string, number>();
+  for (const sec of await api.listSecrets(profileId).catch(() => [])) {
+    if (sec.provider) saved.set(sec.provider, (saved.get(sec.provider) ?? 0) + 1);
+  }
 
   root.innerHTML = `<div class="page">
     <div class="page-header">
       <div>
         <div class="page-title">Connectors</div>
         <div class="text-muted text-sm" style="margin-top:2px">
-          Pre-built templates — click any service to add its credentials to your vault.
+          ${CONNECTORS.length} services with the right fields and a link to where each token lives. Add as many accounts per service as you like.
         </div>
       </div>
+      <div class="flex gap-2 items-center">
+      <div class="search-box" style="width:200px">${icon('search', 14)}<input id="conn-search" placeholder="Find a service..." /></div>
       ${profiles.length > 1 ? `
         <select id="conn-profile" style="max-width:160px">
           ${profiles.map(p => `<option value="${p.id}" ${p.id === profileId ? 'selected' : ''}>${escHtml(p.display)}</option>`).join('')}
         </select>` : ''}
+      </div>
     </div>
 
     ${GROUPS.map(g => {
       const conns = g.ids.map(id => CONNECTORS.find(c => c.id === id)).filter(Boolean) as Connector[];
       return `
-        <div style="margin-bottom:28px">
+        <div class="conn-group" style="margin-bottom:28px">
           <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
                       color:var(--muted);margin-bottom:12px">${g.label}</div>
           <div class="connector-grid">
-            ${conns.map(c => connectorCard(c)).join('')}
+            ${conns.map(c => connectorCard(c, saved.get(providerOf(c) ?? '') ?? 0)).join('')}
           </div>
         </div>`;
     }).join('')}
@@ -311,6 +435,19 @@ export async function renderConnectors(root: HTMLElement, profileId: string) {
     activeProfile = (e.target as HTMLSelectElement).value;
   });
 
+  // Search
+  root.querySelector<HTMLInputElement>('#conn-search')?.addEventListener('input', e => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    root.querySelectorAll<HTMLElement>('[data-connector]').forEach(el => {
+      const c = CONNECTORS.find(x => x.id === el.dataset['connector']);
+      const hit = !q || (c && (c.name + ' ' + c.description).toLowerCase().includes(q));
+      el.style.display = hit ? '' : 'none';
+    });
+    root.querySelectorAll<HTMLElement>('.conn-group').forEach(g => {
+      g.style.display = [...g.querySelectorAll<HTMLElement>('[data-connector]')].some(el => el.style.display !== 'none') ? '' : 'none';
+    });
+  });
+
   // Click handlers
   root.querySelectorAll<HTMLElement>('[data-connector]').forEach(el => {
     el.addEventListener('click', () => {
@@ -321,11 +458,13 @@ export async function renderConnectors(root: HTMLElement, profileId: string) {
   });
 }
 
-function connectorCard(c: Connector): string {
-  const logoStyle = `background:${c.color}22;color:${c.color}`;
+function connectorCard(c: Connector, savedCount: number): string {
   return `
-    <div class="connector-card" data-connector="${c.id}">
-      <div class="connector-logo" style="${logoStyle}">${escHtml(c.logo)}</div>
+    <div class="connector-card" data-connector="${c.id}" style="--brand:${escHtml(getProvider(providerOf(c))?.color ?? c.color)}">
+      <div class="flex items-center justify-between">
+        ${brandTile(providerOf(c), 38, c.logo)}
+        ${savedCount ? `<span class="saved-pill">${icon('check', 11)} ${savedCount} saved</span>` : ''}
+      </div>
       <div class="connector-name">${escHtml(c.name)}</div>
       <div class="connector-desc">${escHtml(c.description)}</div>
       ${c.tokenUrl ? `<a class="connector-link" href="${escHtml(c.tokenUrl)}" target="_blank"
@@ -339,15 +478,10 @@ function openConnectorModal(conn: Connector, profileId: string) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
 
-  const logoStyle = `background:${conn.color}22;color:${conn.color}`;
-
   overlay.innerHTML = `
     <div class="modal" style="max-width:500px">
       <div class="flex gap-3 items-center" style="margin-bottom:16px">
-        <div class="connector-logo" style="${logoStyle};width:40px;height:40px;border-radius:9px;
-             display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0">
-          ${escHtml(conn.logo)}
-        </div>
+        ${brandTile(providerOf(conn), 44, conn.logo)}
         <div>
           <div style="font-weight:600;font-size:16px">${escHtml(conn.name)}</div>
           <div style="font-size:12px;color:var(--muted)">${escHtml(conn.description)}</div>
@@ -433,6 +567,7 @@ function openConnectorModal(conn: Connector, profileId: string) {
     const username = overlay.querySelector<HTMLInputElement>('#conn-username')?.value.trim();
 
     const meta: SecretMeta = {
+      provider: providerOf(conn) ?? undefined,
       subtype: conn.subtype,
       url: conn.tokenUrl || undefined,
       url_normalized: conn.tokenUrl ? new URL(conn.tokenUrl).hostname : undefined,

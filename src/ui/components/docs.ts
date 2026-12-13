@@ -217,7 +217,7 @@ function sectionSecretTypes() {
 }
 
 function sectionConnectingAgents() {
-  const buildCmd = 'cd D:\\Vault_F\nnpm run build:server\n# Output: dist/mcp/stdio.js';
+  const buildCmd = 'cd /path/to/vaultf\nnpm run build:server\n# Output: dist/mcp/stdio.js';
   const mcpJson  = '{\n  "mcpServers": {\n    "vaultf": {\n      "command": "node",'
     + '\n      "args": ["/absolute/path/to/vaultf/dist/mcp/stdio.js"],'
     + '\n      "env": {\n        "VAULTF_AGENT_KEY": "&lt;paste-key-here&gt;"\n      }\n    }\n  }\n}';
@@ -241,13 +241,15 @@ function sectionConnectingAgents() {
     ${p('Go to <strong>Agents</strong> &rarr; <strong>New agent key</strong>. Name it (e.g. <code>freebuff</code>), choose which profiles it can access, and copy the key &mdash; shown exactly once.')}
     ${callout('warn', 'The agent key is shown only once at creation. Store it immediately in your agent\'s MCP config.')}
 
-    ${h3('Step 3 — Add to mcp.json')}
-    ${p('Open <code>~/.kiro/settings/mcp.json</code> (or your agent\'s config) and add:')}
+    ${h3('Step 3 — Add it to your agent')}
+    ${p('<strong>Claude Desktop on Windows:</strong> double-click <code>connect-claude.bat</code> and paste the key. It backs up the config, keeps your other servers and checks the key.')}
+    ${p('<strong>Cursor, VS Code, Codex and others:</strong> run <code>npm run vaultf -- mcp-config --client cursor</code> (or <code>vscode</code>, <code>codex</code>) for a ready-to-paste entry with the right path. Or add this by hand:')}
     ${pre(mcpJson)}
     ${callout('info', 'The session token is read automatically from the default data directory. No VAULTF_SESSION_FILE needed unless you changed VAULT_DATA_DIR.')}
 
     ${h3('Step 4 — Agent usage pattern')}
-    ${pre(usage)}`;
+    ${pre(usage)}
+    ${callout('info', 'Something not connecting? <code>npm run vaultf -- doctor</code> checks Node, the server, the lock state, the bridge and the Claude Desktop config, and says how to fix each one.')}`;
 }
 
 function sectionMcpTools() {
@@ -276,8 +278,13 @@ function sectionMcpTools() {
       [
         [code('profile_id'), 'Profile slug — get from list_profiles'],
         [code('category'),   'Optional filter: credential, env, note, mcp, file'],
+        [code('provider'),   'Optional filter by service id: cloudflare, github, zoho...'],
       ]
     )}
+
+    ${h3('list_accounts')}
+    ${p('Every credential the agent may read, grouped by service, across all its profiles. Use it to pick the right account when you have several for one service. <strong>No values</strong>, and extra fields show their names only.')}
+    ${pre('[{ provider: "cloudflare", name: "Cloudflare",\n   accounts: [{ id, label: "Cloudflare - main", profile_id: "work", username, extras: ["Account ID"] }, ...] }, ...]')}
 
     ${h3('get_secret')}
     ${p('Retrieve a decrypted secret by ID. Every call is written to the audit log.')}
@@ -291,6 +298,9 @@ function sectionMcpTools() {
 
     ${h3('list_mcp_servers')}
     ${p('Returns all <code>mcp</code>-category items for a profile — server configs an agent can load.')}
+
+    ${h3('mail_* tools (opt-in)')}
+    ${p('With <code>MAIL_ENABLED=true</code>, agents get <code>mail_list_mailboxes</code>, <code>mail_list_folders</code>, <code>mail_search</code>, <code>mail_read</code>, <code>mail_draft</code>, <code>mail_send</code>, <code>mail_mark_read</code>, <code>mail_label</code>, <code>mail_move</code> and <code>mail_archive</code>. Mailbox credentials never reach the agent. <code>mail_send</code> only sends a saved draft, by <code>draft_id</code> and the <code>content_hash</code> the owner was shown. Email bodies are untrusted data. Forward, delete and filters are not available to agents.')}
 
     ${h3('create_secret')}
     ${p('Create a new secret. Requires the agent key to have write permission (set in the Agents UI).')}
@@ -332,7 +342,7 @@ function sectionSecurity() {
     ${p('<strong>Agent key theft from config files.</strong> If ~/.kiro/settings/mcp.json is read, the agent key is exposed. It cannot unlock the vault — but it can read secrets while the vault is unlocked.')}
     ${h3('Known design trade-offs')}
     ${p('Agent key lookup is O(n &times; PBKDF2 cost). With many agents this briefly blocks the event loop. Keep active agent count below 20.')}
-    ${p('The <code>libsodium-wrappers-sumo</code> package ships a broken ESM bundle. VaultF patches its exports map on <code>postinstall</code>. If you install with <code>--ignore-scripts</code>, run <code>node scripts/patch-sodium.mjs</code> manually.')}\`;
+    ${p('The <code>libsodium-wrappers-sumo</code> package ships a broken ESM bundle. VaultF patches its exports map on <code>postinstall</code>. If you install with <code>--ignore-scripts</code>, run <code>node scripts/patch-sodium.mjs</code> manually.')}`;
 }
 
 function sectionConfiguration() {

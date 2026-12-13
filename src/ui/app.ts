@@ -6,13 +6,23 @@ import { renderAudit } from './components/audit.js';
 import { renderSettings } from './components/settings.js';
 import { renderConnectors } from './components/connectors.js';
 import { renderDocs } from './components/docs.js';
+import { renderMail } from './components/mail.js';
 import { toast } from './components/toast.js';
 import { icon } from './icons.js';
+import { logoMark } from './logo.js';
 
-type Page = 'credentials' | 'agents' | 'audit' | 'settings' | 'connectors' | 'docs';
+type Page = 'credentials' | 'agents' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
+
+const PAGES: Page[] = ['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs', 'mail'];
+
+const PAGE_TITLE: Record<Page, string> = {
+  credentials: 'Credentials', connectors: 'Connectors', mail: 'Mail', agents: 'Agents',
+  audit: 'Audit Log', docs: 'Docs', settings: 'Settings',
+};
 
 let currentProfile: string | null = null;
 let currentPage: Page = 'credentials';
+let hashListenerAdded = false;
 
 // Toast container — created once
 let _toastContainer: HTMLElement | null = null;
@@ -37,9 +47,9 @@ export async function renderApp(root: HTMLElement) {
     root.innerHTML = `
       <div class="unlock-screen">
         <div class="unlock-card">
-          <div class="unlock-icon">&#x274C;</div>
+          <div class="unlock-icon" style="color:var(--danger)">${icon('warning', 32)}</div>
           <div class="unlock-title" style="color:var(--danger)">Server unreachable</div>
-          <div class="unlock-sub">Could not reach VaultF on port 4737. Run <code>npm run dev</code> in D:\\Vault_F.</div>
+          <div class="unlock-sub">Could not reach VaultF on port 4737. Close the VaultF windows and start <code>run.bat</code> again, then refresh this page.</div>
         </div>
       </div>`;
     return;
@@ -75,16 +85,22 @@ async function renderLayout(root: HTMLElement) {
   // Build sidebar (async — fetches profiles)
   await buildSidebar();
 
-  // Render initial page
+  // Render the page named in the URL (so reload keeps you where you were)
+  const fromHash = window.location.hash.replace('#', '') as Page;
+  if (PAGES.includes(fromHash)) currentPage = fromHash;
   navigateTo(currentPage);
 
-  window.addEventListener('hashchange', () => {
-    const hash = window.location.hash.replace('#', '') as Page;
-    if (['credentials', 'agents', 'audit', 'settings', 'connectors', 'docs'].includes(hash)) {
-      currentPage = hash;
-      navigateTo(hash);
-    }
-  });
+  if (!hashListenerAdded) {
+    hashListenerAdded = true;
+    window.addEventListener('hashchange', async () => {
+      const hash = window.location.hash.replace('#', '') as Page;
+      if (PAGES.includes(hash) && hash !== currentPage) {
+        currentPage = hash;
+        await buildSidebar();
+        navigateTo(hash);
+      }
+    });
+  }
 }
 
 async function buildSidebar() {
@@ -105,7 +121,7 @@ async function buildSidebar() {
   sidebar.innerHTML = `
     <div class="sidebar-header">
       <div class="sidebar-logo">
-        <div class="sidebar-logo-icon">${icon('vault', 16)}</div>
+        <div class="sidebar-logo-mark">${logoMark(30)}</div>
         <span>VaultF</span>
       </div>
     </div>
@@ -131,6 +147,9 @@ async function buildSidebar() {
       </div>
       <div class="nav-item ${currentPage==='connectors'  ? 'active' : ''}" data-nav="connectors">
         ${icon('connectors', 16)} Connectors
+      </div>
+      <div class="nav-item ${currentPage==='mail'        ? 'active' : ''}" data-nav="mail">
+        ${icon('mail', 16)} Mail
       </div>
       <div class="nav-item ${currentPage==='agents'      ? 'active' : ''}" data-nav="agents">
         ${icon('agents', 16)} Agents
@@ -159,7 +178,8 @@ async function buildSidebar() {
     el.addEventListener('click', async () => {
       const page = el.dataset['nav'] as Page;
       currentPage = page;
-      window.location.hash = page;
+      // Update the URL without triggering a second render via hashchange
+      history.replaceState(null, '', `#${page}`);
       await buildSidebar();
       navigateTo(page);
     });
@@ -183,9 +203,10 @@ function buildTopbar() {
   if (!topbar) return;
   topbar.innerHTML = `
     <div class="topbar-left">
-      <div class="topbar-title">VaultF</div>
+      <div class="topbar-title" id="topbar-crumb"></div>
     </div>
     <div class="topbar-right">
+      <span class="status-pill" title="Agents can authenticate while the vault is unlocked"><span class="pulse-dot"></span>Unlocked</span>
       <button class="theme-toggle" id="btn-theme" title="Toggle light/dark">
         ${document.documentElement.dataset['theme'] === 'dark' ? icon('sun', 16) : icon('moon', 16)}
       </button>
@@ -211,10 +232,21 @@ function buildTopbar() {
 }
 
 function navigateTo(page: Page) {
-  const content = document.getElementById('page-content');
-  if (!content) return;
+  const host = document.getElementById('page-content');
+  if (!host) return;
+  // Each render gets a fresh container. A slower, older render that finishes
+  // late writes into a detached node instead of doubling up buttons/listeners.
+  const content = document.createElement('div');
+  host.replaceChildren(content);
+  const crumb = document.getElementById('topbar-crumb');
+  if (crumb) {
+    const prof = document.querySelector<HTMLElement>(`.profile-pill[data-profile="${CSS.escape(currentProfile ?? '')}"]`);
+    const scoped = page === 'credentials' || page === 'connectors' || page === 'mail';
+    crumb.innerHTML = `${scoped && prof ? `<span class="crumb-profile">${prof.innerHTML}</span><span class="crumb-sep">/</span>` : ''}<span>${PAGE_TITLE[page]}</span>`;
+  }
   if (page === 'credentials') renderCredentials(content, currentProfile ?? '');
   if (page === 'connectors')  renderConnectors(content, currentProfile ?? '');
+  if (page === 'mail')        renderMail(content, currentProfile ?? '');
   if (page === 'agents')      renderAgents(content);
   if (page === 'audit')       renderAudit(content, currentProfile);
   if (page === 'docs')        renderDocs(content);

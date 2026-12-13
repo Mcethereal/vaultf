@@ -18,8 +18,13 @@ export interface Profile {
  * note        — Free-text notes, markdown, context strings for agents
  * mcp         — MCP server configs (command + args + env) for agent consumption
  * file        — Paths or small blobs (certs, PEM files, config snippets)
+ * mail_oauth  — Mailbox OAuth refresh token. AGENT-OPAQUE: never returned by any
+ *               read tool or route. Only the mail module uses it, inside the server.
  */
-export type SecretCategory = 'credential' | 'env' | 'note' | 'mcp' | 'file';
+export type SecretCategory = 'credential' | 'env' | 'note' | 'mcp' | 'file' | 'mail_oauth';
+
+/** Categories whose values never leave the server process. */
+export const AGENT_OPAQUE_CATEGORIES: readonly SecretCategory[] = ['mail_oauth'];
 
 /**
  * Credential subtypes — shown as a secondary label inside the credential form.
@@ -39,6 +44,8 @@ export type CredentialSubtype =
 export interface SecretMeta {
   // ── All categories ───────────────────────────────
   notes?: string;
+  /** Service this secret belongs to (see src/shared/providers.ts). Detected when absent. */
+  provider?: string;
   tags?: string[];
 
   // ── credential ───────────────────────────────────
@@ -65,6 +72,9 @@ export interface SecretMeta {
   // ── file ─────────────────────────────────────────
   filename?: string;
   mime_type?: string;
+
+  // ── mail_oauth (see src/mail/) ───────────────────
+  mail?: import('../mail/types.js').MailboxConfig;
 }
 
 export interface Secret {
@@ -85,6 +95,8 @@ export interface SecretSummary {
   category: SecretCategory;
   label: string;
   metadata: Omit<SecretMeta, 'secret_value'>;
+  /** Explicit or detected provider id (cloudflare, github...), null if unknown. */
+  provider: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -130,7 +142,14 @@ export type AuditAction =
   | 'create'
   | 'update'
   | 'delete'
-  | 'agent_auth';
+  | 'agent_auth'
+  | 'mail_list'
+  | 'mail_search'
+  | 'mail_read'
+  | 'mail_draft'
+  | 'mail_send'
+  | 'mail_update'
+  | 'mail_denied';
 
 export interface AuditEntry {
   id: string;
@@ -174,3 +193,6 @@ export interface McpServerConfig {
   args: string[];
   env: Record<string, string>;
 }
+
+/** Stored in an agent key's profile list: the key may use every profile, including future ones. */
+export const ALL_PROFILES = '*';

@@ -5,7 +5,7 @@ from graphify.paths import out_path
 from graphify.watch import _read_build_excludes, _read_build_gitignore
 
 result = detect(
-    Path('D:/Vault_F'),
+    Path.cwd(),
     extra_excludes=_read_build_excludes(out_path()),
     gitignore=_read_build_gitignore(out_path())
 )

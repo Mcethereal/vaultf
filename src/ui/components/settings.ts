@@ -7,7 +7,7 @@ export function renderSettings(root: HTMLElement, onLock: () => void) {
     mcpServers: {
       vaultf: {
         command: 'node',
-        args: ['D:\\Vault_F\\dist\\mcp\\stdio.js'],
+        args: ['C:\\path\\to\\vaultf\\dist\\mcp\\stdio.js'],
         env: {
           VAULTF_AGENT_KEY: '<your-agent-key-from-agents-page>',
         },
@@ -126,9 +126,17 @@ export function renderSettings(root: HTMLElement, onLock: () => void) {
     }
   });
 
-  root.querySelector('#btn-wipe')?.addEventListener('click', () => {
-    const confirmed = prompt('Type WIPE to confirm complete vault deletion:');
+  root.querySelector('#btn-wipe')?.addEventListener('click', async () => {
+    const confirmed = prompt('This permanently deletes every profile, secret, mailbox and agent key.\nType WIPE to continue:');
     if (confirmed !== 'WIPE') return;
-    toast('Delete %LOCALAPPDATA%\\VaultF\\ manually, then restart the server.', 'error', 7000);
+    const pass = prompt('Enter your master passphrase to confirm:');
+    if (!pass) return;
+    try {
+      await api.wipe(pass);
+      toast('Vault wiped', 'success');
+      setTimeout(onLock, 600);
+    } catch (e: unknown) {
+      toast(e instanceof Error ? e.message : 'Wipe failed', 'error');
+    }
   });
 }
