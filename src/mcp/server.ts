@@ -26,6 +26,7 @@ import { isMailEnabled } from '../mail/http.js';
 import { registerProxyTools } from '../proxy/mcp-tools.js';
 import { registerBoardTools, isBoardEnabled } from '../board/mcp-tools.js';
 import { BOARD_HOW_TO } from '../board/guide.js';
+import { registerHubTools, isHubEnabled } from '../hub/mcp-tools.js';
 
 // ─── Session token auto-resolution ───────────────────────────────────────────
 
@@ -333,6 +334,9 @@ export function buildMcpServer(opts: BuildOptions = {}): McpServer {
 
   // ── board_* (agent-to-agent tasks and notes; BOARD_ENABLED=false turns off) ─
   if (isBoardEnabled()) registerBoardTools(server);
+
+  // ── vaultf_hub_* (the owner's other MCP servers, shared; HUB_ENABLED=false turns off)
+  if (isHubEnabled()) registerHubTools(server);
 
   // ── mail_* (opt-in: MAIL_ENABLED=true) ───────────────────────────────────
   if (isMailEnabled()) registerMailTools(server);

@@ -14,6 +14,7 @@ import { mountMcpHttp } from '../mcp/http.js';
 import { getDb } from './db.js';
 import { isVaultInitialized } from './auth.js';
 import { startDesktopNotifier, desktopNotificationsEnabled } from './notify.js';
+import { startHubHousekeeping } from '../hub/manager.js';
 
 const PORT        = parseInt(process.env['PORT'] ?? '4737', 10);
 const UI_ENABLED  = process.env['UI_ENABLED'] !== 'false';
@@ -73,6 +74,7 @@ function start() {
   }
 
   startDesktopNotifier();
+  startHubHousekeeping();
 
   const server = app.listen(PORT, '127.0.0.1', () => {
     const ui = UI_ENABLED ? ` | UI: http://127.0.0.1:${PORT}` : ' | UI disabled';

@@ -16,6 +16,7 @@ import type {
 } from '../shared/types.js';
 import type { MailboxSummary, SendMode } from '../mail/types.js';
 import type { ApiAccessConfig, ApiGrant } from '../proxy/types.js';
+import type { HubBinding, HubServerConfig, UpstreamStatus } from '../hub/types.js';
 import type { BoardItem } from '../board/types.js';
 
 export type { BoardItem };
@@ -175,6 +176,7 @@ export type LiveEvent =
   | { type: 'audit'; action: string; caller: string; label: string | null; profile_id: string | null }
   | { type: 'board'; rev: number }
   | { type: 'agents' }
+  | { type: 'hub'; rev: string }
   | { type: 'approval'; kind: PendingApproval['kind']; id: string; agent: string; title: string; detail: string }
   | { type: 'approvals'; count: number }
   | { type: 'lock' };
@@ -227,3 +229,22 @@ export const connectAgent = (d: { client: ClientId; name?: string; agent_id?: st
   req<ConnectResult>('POST', '/connect', d);
 export const restartClaudeDesktop = () => req<{ ok: boolean; message: string }>('POST', '/connect/restart-claude-desktop');
 export const updateAgent = (id: string, d: { skills?: string[]; about?: string }) => req<AgentKey>('PUT', `/agents/${encodeURIComponent(id)}`, d);
+
+// ─── MCP hub ──────────────────────────────────────────────────────────────────
+export type { HubBinding, HubServerConfig, UpstreamStatus };
+export interface HubBindingView extends HubBinding { secret_label?: string; secret_profile?: string | null }
+export interface HubServerView {
+  id: string; name: string; enabled: boolean; created_at: number; updated_at: number;
+  config: HubServerConfig & { env: HubBindingView[]; headers: HubBindingView[] };
+  status: UpstreamStatus;
+  tools: Array<{ name: string; full_name: string; description: string; disabled: boolean; read_only: boolean }>;
+  access: Array<{ server_id: string; agent_id: string; tools: string[] }>;
+}
+export interface HubSnapshot { rev: string; enabled: boolean; servers: HubServerView[]; agents: Array<{ id: string; name: string }> }
+export const getHub = () => req<HubSnapshot>('GET', '/hub');
+export const createHubServer = (d: { name: string; enabled?: boolean; config: HubServerConfig }) => req<HubServerView>('POST', '/hub', d);
+export const updateHubServer = (id: string, d: { name?: string; enabled?: boolean; config?: HubServerConfig }) => req<HubServerView>('PUT', `/hub/${encodeURIComponent(id)}`, d);
+export const deleteHubServer = (id: string) => req<{ deleted: boolean }>('DELETE', `/hub/${encodeURIComponent(id)}`);
+export const restartHubServer = (id: string) => req<HubServerView>('POST', `/hub/${encodeURIComponent(id)}/restart`);
+export const stopHubServer = (id: string) => req<HubServerView>('POST', `/hub/${encodeURIComponent(id)}/stop`);
+export const setHubAccess = (id: string, agent_id: string, tools: string[]) => req<HubServerView>('PUT', `/hub/${encodeURIComponent(id)}/access`, { agent_id, tools });

@@ -8,17 +8,18 @@ import { renderConnectors } from './components/connectors.js';
 import { renderDocs } from './components/docs.js';
 import { renderMail } from './components/mail.js';
 import { renderBoard } from './components/board.js';
+import { renderHub } from './components/hub.js';
 import { toast } from './components/toast.js';
 import { icon } from './icons.js';
 import { logoMark } from './logo.js';
 import { startLive, onLive, onLiveState, busy, enableBrowserNotifications, liveState } from './live.js';
 
-type Page = 'credentials' | 'agents' | 'board' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
+type Page = 'credentials' | 'agents' | 'hub' | 'board' | 'audit' | 'settings' | 'connectors' | 'docs' | 'mail';
 
-const PAGES: Page[] = ['credentials', 'agents', 'board', 'audit', 'settings', 'connectors', 'docs', 'mail'];
+const PAGES: Page[] = ['credentials', 'agents', 'hub', 'board', 'audit', 'settings', 'connectors', 'docs', 'mail'];
 
 const PAGE_TITLE: Record<Page, string> = {
-  credentials: 'Credentials', connectors: 'Connectors', mail: 'Mail', agents: 'Agents', board: 'Agent board',
+  credentials: 'Credentials', connectors: 'Connectors', mail: 'Mail', agents: 'Agents', hub: 'MCP hub', board: 'Agent board',
   audit: 'Audit Log', docs: 'Docs', settings: 'Settings',
 };
 
@@ -159,6 +160,9 @@ async function buildSidebar() {
       </div>
       <div class="nav-item ${currentPage==='agents'      ? 'active' : ''}" data-nav="agents">
         ${icon('agents', 16)} Agents
+      </div>
+      <div class="nav-item ${currentPage==='hub'         ? 'active' : ''}" data-nav="hub">
+        ${icon('plug', 16)} MCP hub
       </div>
       <div class="nav-item ${currentPage==='board'       ? 'active' : ''}" data-nav="board">
         ${icon('board', 16)} Board
@@ -306,6 +310,7 @@ function navigateTo(page: Page) {
   if (page === 'connectors')  renderConnectors(content, currentProfile ?? '');
   if (page === 'mail')        renderMail(content, currentProfile ?? '');
   if (page === 'agents')      renderAgents(content);
+  if (page === 'hub')         renderHub(content);
   if (page === 'board')       renderBoard(content);
   if (page === 'audit')       renderAudit(content, currentProfile);
   if (page === 'docs')        renderDocs(content);

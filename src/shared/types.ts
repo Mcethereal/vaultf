@@ -169,7 +169,10 @@ export type AuditAction =
   | 'board_claim'
   | 'board_update'
   | 'agent_connect'
-  | 'agent_update';
+  | 'agent_update'
+  | 'hub_call'
+  | 'hub_denied'
+  | 'hub_update';
 
 export interface AuditEntry {
   id: string;
