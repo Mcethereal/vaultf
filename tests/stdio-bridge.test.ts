@@ -25,6 +25,8 @@ const PASS = 'bridge-test-pass';
 let server: Server;
 let url = '';
 let client: Client;
+let bridgeArgs: string[] = [];
+let bridgeEnv: Record<string, string> = {};
 
 function text(r: unknown): string {
   return ((r as { content: Array<{ text?: string }> }).content[0]?.text) ?? '';
@@ -44,11 +46,10 @@ beforeAll(async () => {
 
   client = new Client({ name: 'bridge-test', version: '1' });
   const tsx = join(process.cwd(), 'node_modules', 'tsx', 'dist', 'cli.mjs');
-  await client.connect(new StdioClientTransport({
-    command: process.execPath,
-    args: [tsx, join(process.cwd(), 'src', 'mcp', 'stdio.ts')],
-    env: { ...process.env as Record<string, string>, VAULTF_URL: url, VAULTF_AGENT_KEY: raw_key },  // session token: read from VAULT_DATA_DIR like on a real PC
-  }));
+  bridgeArgs = [tsx, join(process.cwd(), 'src', 'mcp', 'stdio.ts')];
+  // Session token: read from VAULT_DATA_DIR like on a real PC
+  bridgeEnv = { ...process.env as Record<string, string>, VAULTF_URL: url, VAULTF_AGENT_KEY: raw_key };
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: bridgeArgs, env: bridgeEnv }));
 }, 30_000);
 
 afterAll(async () => {
@@ -75,6 +76,26 @@ describe('stdio bridge auto sign-in', () => {
     expect(JSON.parse(text(r)).you).toBe('Claude D');
     const post = await client.callTool({ name: 'vaultf_board_post', arguments: { kind: 'task', to: 'Antigravity', title: 'Say hello' } });
     expect(JSON.parse(text(post)).from).toBe('Claude D');
+  }, 20_000);
+
+  it('says the vault is locked instead of asking for a token', async () => {
+    lockVault();
+    const r = await client.callTool({ name: 'vaultf_board_agents', arguments: {} });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/locked/i);
+    expect(text(r)).not.toMatch(/scoped_token/);
+    // Once the cached token is gone too, the bridge's own sign-in says why
+    const again = await client.callTool({ name: 'vaultf_board_list', arguments: {} });
+    expect(text(again)).toMatch(/locked/i);
+    expect(text(again)).not.toMatch(/scoped_token/);
+    // A bridge that starts while the vault is locked explains it too
+    const fresh = new Client({ name: 'bridge-test-2', version: '1' });
+    await fresh.connect(new StdioClientTransport({ command: process.execPath, args: bridgeArgs, env: bridgeEnv }));
+    const cold = await fresh.callTool({ name: 'vaultf_board_agents', arguments: {} });
+    await fresh.close();
+    expect(cold.isError).toBe(true);
+    expect(text(cold)).toMatch(/sign-in failed: .*locked.*unlock VaultF at http:\/\/127\.0\.0\.1/i);
+    await unlockVault(PASS, '127.0.0.1');
   }, 20_000);
 
   it('signs in again after a lock and unlock', async () => {

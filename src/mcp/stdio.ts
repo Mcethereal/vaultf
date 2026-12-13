@@ -80,6 +80,8 @@ class HttpError extends Error { constructor(public status: number) { super(`Vaul
 
 const AUTO = Boolean(process.env['VAULTF_AGENT_KEY']) && process.env['VAULTF_AUTO_AUTH'] !== 'false';
 let cached: { token: string; expiresAt: number } | null = null;
+/** Why the last automatic sign-in failed, for the agent. */
+let authError = '';
 let internalId = 0;
 
 function firstText(reply: Record<string, unknown> | undefined): string {
@@ -97,7 +99,9 @@ async function scopedToken(): Promise<string | null> {
   try {
     const data = JSON.parse(firstText(replies[0])) as { scoped_token?: string; expires_at?: number };
     if (data.scoped_token) cached = { token: data.scoped_token, expiresAt: data.expires_at ?? Date.now() + 3_600_000 };
-  } catch { /* locked or bad key: let the real call report it */ }
+  } catch {
+    authError = firstText(replies[0]).replace(/^Error:\s*/, '') || 'VaultF did not answer the sign-in.';
+  }
   return cached?.token ?? null;
 }
 
@@ -130,7 +134,16 @@ async function callWithToken(msg: Msg): Promise<Array<Record<string, unknown>>> 
   if (args['scoped_token']) return post(msg);
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await scopedToken();
-    if (!token) return post(msg); // the server explains (locked, bad key...)
+    if (!token) {
+      // Say why (locked, revoked key...) instead of a schema error about scoped_token
+      const port = new URL(ENDPOINT).port || PORT;
+      const hint = /locked|session token/i.test(authError)
+        ? ` Ask the owner to unlock VaultF at http://127.0.0.1:${port}, then try again.`
+        : '';
+      return [{ jsonrpc: '2.0', id: msg.id ?? null, result: {
+        content: [{ type: 'text', text: `Error: VaultF sign-in failed: ${authError}${hint}` }], isError: true,
+      } }];
+    }
     const replies = await post({ ...msg, params: { ...params, arguments: { ...args, scoped_token: token } } });
     // A restart or a lock + unlock ends old tokens: sign in again once
     if (attempt === 0 && TOKEN_ERROR.test(firstText(replies[0]))) { cached = null; continue; }
