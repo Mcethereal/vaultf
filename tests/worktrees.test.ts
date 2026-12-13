@@ -3,11 +3,14 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const base = `${process.env['TEMP'] ?? '/tmp'}/vaultf-test-wt-${randomBytes(4).toString('hex')}`;
+const rawBase = `${process.env['TEMP'] ?? '/tmp'}/vaultf-test-wt-${randomBytes(4).toString('hex')}`;
+mkdirSync(rawBase, { recursive: true });
+// git reports real paths: on macOS /tmp is a link to /private/tmp
+const base = realpathSync(rawBase);
 const tmpDir = join(base, 'data');
 process.env['VAULT_DATA_DIR'] = tmpDir;
 process.env['AUTO_LOCK_MINUTES'] = '60';
