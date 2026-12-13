@@ -2,6 +2,8 @@
 
 Thanks for your interest. VaultF handles real credentials — the bar for correctness is high, and security-sensitive changes get extra scrutiny.
 
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Ground rules
 
 - **No plaintext.** Values, passphrases, and keys must never appear in logs, error messages, comments, or test fixtures. Use `fake-test-value-xyz` style placeholders in tests.

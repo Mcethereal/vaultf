@@ -3,6 +3,27 @@
   "version": "0.1.0",
   "description": "Local-first encrypted identity vault for AI agents",
   "license": "MIT",
+  "author": "Mcethereal",
+  "homepage": "https://github.com/Mcethereal/vaultf#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mcethereal/vaultf.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Mcethereal/vaultf/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "secrets",
+    "credentials",
+    "vault",
+    "password-manager",
+    "local-first",
+    "encryption",
+    "cli"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22"

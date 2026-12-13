@@ -195,7 +195,7 @@ function showKeyOnce(agent: AgentKeyCreated) {
   // Detect install path relative to this page's origin for a sensible default
   const isWin = navigator.platform.startsWith('Win');
   const defaultPath = isWin
-    ? 'D:\\\\Vault_F\\\\dist\\\\mcp\\\\stdio.js'
+    ? 'C:\\\\path\\\\to\\\\vaultf\\\\dist\\\\mcp\\\\stdio.js'
     : '/path/to/VaultF/dist/mcp/stdio.js';
   const sessionFile = isWin
     ? '%LOCALAPPDATA%\\\\VaultF\\\\sessions\\\\current.token'

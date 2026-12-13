@@ -10,7 +10,7 @@ for f in detect.get('files', {}).get('code', []):
 
 if __name__ == '__main__':
     if code_files:
-        result = extract(code_files, cache_root=Path('D:/Vault_F'), root=Path('D:/Vault_F'), parallel=False)
+        result = extract(code_files, cache_root=Path.cwd(), root=Path.cwd(), parallel=False)
         Path('graphify-out/.graphify_ast.json').write_text(
             json.dumps(result, indent=2, ensure_ascii=False), encoding='utf-8'
         )

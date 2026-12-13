@@ -403,7 +403,7 @@ npm test
 
 ## Codebase map (graphify)
 
-The repo ships a [graphify](https://pypi.org/project/graphifyy/) knowledge graph of the code in `graphify-out/` (762 nodes, 1,892 edges, 34 communities), so you or your coding agent can find your way around fast:
+The repo ships a [graphify](https://pypi.org/project/graphifyy/) knowledge graph of the code in `graphify-out/` (791 nodes, 1,955 edges, 44 communities), so you or your coding agent can find your way around fast:
 
 ```bash
 start graphify-out/graph.html        # Windows: interactive map
@@ -417,7 +417,7 @@ Refresh it after code changes (no API cost): `pip install graphifyy && graphify 
 
 ## Contributing
 
-Issues and PRs are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). Security problems go to a private advisory, see [SECURITY.md](SECURITY.md).
+Issues and PRs are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md) and the [changelog](CHANGELOG.md). Security problems go to a private advisory, see [SECURITY.md](SECURITY.md).
 
 ---
 

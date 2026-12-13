@@ -10,7 +10,7 @@ extraction = json.loads(Path('graphify-out/.graphify_extract.json').read_text(en
 detection  = json.loads(Path('graphify-out/.graphify_detect.json').read_text(encoding='utf-8'))
 analysis   = json.loads(Path('graphify-out/.graphify_analysis.json').read_text(encoding='utf-8'))
 
-G           = build_from_json(extraction, root='D:/Vault_F', directed=False)
+G           = build_from_json(extraction, root=str(Path.cwd()), directed=False)
 communities = {int(k): v for k, v in analysis['communities'].items()}
 cohesion    = {int(k): v for k, v in analysis['cohesion'].items()}
 tokens      = {'input': 0, 'output': 0}
@@ -37,7 +37,7 @@ labels = {
 
 questions = suggest_questions(G, communities, labels)
 report    = generate(G, communities, cohesion, labels, analysis['gods'], analysis['surprises'],
-                     detection, tokens, 'D:/Vault_F', suggested_questions=questions)
+                     detection, tokens, str(Path.cwd()), suggested_questions=questions)
 Path('graphify-out/GRAPH_REPORT.md').write_text(report, encoding='utf-8')
 Path('graphify-out/.graphify_labels.json').write_text(
     json.dumps({str(k): v for k, v in labels.items()}, ensure_ascii=False), encoding='utf-8'

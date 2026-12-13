@@ -7,7 +7,7 @@ export function renderSettings(root: HTMLElement, onLock: () => void) {
     mcpServers: {
       vaultf: {
         command: 'node',
-        args: ['D:\\Vault_F\\dist\\mcp\\stdio.js'],
+        args: ['C:\\path\\to\\vaultf\\dist\\mcp\\stdio.js'],
         env: {
           VAULTF_AGENT_KEY: '<your-agent-key-from-agents-page>',
         },

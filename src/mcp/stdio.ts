@@ -3,7 +3,7 @@
  *
  * Usage in mcp.json:
  *   "command": "node",
- *   "args": ["D:\\Vault_F\\dist\\mcp\\stdio.js"],
+ *   "args": ["C:\\path\\to\\vaultf\\dist\\mcp\\stdio.js"],
  *   "env": { "VAULTF_AGENT_KEY": "<key from the Agents page>" }
  *
  * The vault key exists only in the running VaultF server's memory, so this

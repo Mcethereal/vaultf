@@ -217,7 +217,7 @@ function sectionSecretTypes() {
 }
 
 function sectionConnectingAgents() {
-  const buildCmd = 'cd D:\\Vault_F\nnpm run build:server\n# Output: dist/mcp/stdio.js';
+  const buildCmd = 'cd /path/to/vaultf\nnpm run build:server\n# Output: dist/mcp/stdio.js';
   const mcpJson  = '{\n  "mcpServers": {\n    "vaultf": {\n      "command": "node",'
     + '\n      "args": ["/absolute/path/to/vaultf/dist/mcp/stdio.js"],'
     + '\n      "env": {\n        "VAULTF_AGENT_KEY": "&lt;paste-key-here&gt;"\n      }\n    }\n  }\n}';

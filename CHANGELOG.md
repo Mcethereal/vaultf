@@ -11,15 +11,20 @@ All notable changes to VaultF. The format follows [Keep a Changelog](https://kee
 - **MCP**: `list_accounts` lists every account grouped by service across the agent's profiles, without values. `list_secrets` takes a `provider` filter.
 - **CLI**: `vaultf status`, `doctor`, `mcp-config` (Claude, Cursor, VS Code, Codex) and `providers`.
 - **Mail module** (opt-in, `MAIL_ENABLED=true`): Zoho Mail via per-mailbox Self Client; agents search, read, draft and send only approved drafts. Tokens never reach agents.
+- `autostart.bat` starts VaultF in the background at Windows login (Task Scheduler, restarts on crash).
 - `connect-claude.bat` adds VaultF to Claude Desktop in one step. Agent keys can cover all profiles.
 - Logo, favicon, README banner, architecture diagram, screenshots and setup GIF.
-- CI on every pull request on Windows, macOS and Linux; `.bat` ASCII + CRLF guard; Dependabot; issue and PR templates; `SECURITY.md`.
+- CI on every pull request on Windows, macOS and Linux; `.bat` ASCII + CRLF guard; Dependabot; issue and PR templates; `SECURITY.md`; `CODE_OF_CONDUCT.md`.
 
 ### Changed
 - MCP tools run inside the API server (`POST /mcp`); `dist/mcp/stdio.js` is a thin bridge.
 - Redesigned unlock screen, top bar and Agents page (tool catalog).
+- Refreshed the graphify code graph (`graphify update .`).
+- Docs and UI snippets use placeholder install paths instead of a personal one.
 
-- Refreshed the graphify code graph (`graphify update .`), now 762 nodes.
+### Security
+- The session token file is now an agent-only handshake token and no longer grants owner API access; the UI uses a separate in-memory token.
+- Host header check against DNS rebinding; scoped JWTs are bound to the current unlock and revoking an agent key kills its JWTs.
 
 ## [0.1.0]
 
