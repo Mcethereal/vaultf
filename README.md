@@ -373,11 +373,12 @@ Agents read, triage and draft email across your mailboxes without ever seeing th
 | `mail_list_folders` | read | Folder and label ids |
 | `mail_search` | read | List a folder or search (provider syntax). Results marked untrusted. |
 | `mail_read` | read | One message as inert text, wrapped in an untrusted-content notice |
-| `mail_draft` | write | Save a draft. Returns `draft_id`, `content_hash` and the full preview. |
+| `mail_draft` | write | Save a draft of a new email. Returns `draft_id`, `content_hash` and the full preview. |
+| `mail_reply` | write | Save a reply to an existing message, in its original thread. Recipients (`reply_all` optional), `Re:` subject and thread headers come from the original. Sent with `mail_send` like any draft. |
 | `mail_send` | write | Send a saved draft **exactly as saved**, after the owner says so. Takes `draft_id` + `content_hash` only. |
 | `mail_mark_read`, `mail_label`, `mail_move`, `mail_archive` | write | Low-risk changes |
 
-**Send flow.** Agent saves a draft → shows you recipients, subject and body → you say "send" → agent calls `mail_send(draft_id, content_hash)`. VaultF refuses if the draft changed, was already sent, a recipient is off the mailbox allowlist, or the hourly limit is hit. Per mailbox you can make it stricter (you also approve in the VaultF UI) or turn sending off.
+**Send flow.** Agent saves a draft (or a reply with `mail_reply`) → shows you recipients, subject and body → you say "send" → agent calls `mail_send(draft_id, content_hash)`. VaultF refuses if the draft changed, was already sent, a recipient is off the mailbox allowlist, or the hourly limit is hit. Per mailbox you can make it stricter (you also approve in the VaultF UI) or turn sending off.
 
 **Not available to agents:** forward, delete, creating forwarding rules or filters.
 

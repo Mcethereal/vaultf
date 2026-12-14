@@ -20,7 +20,7 @@ import {
   saveDraftRecord, getDraftRecord, claimDraftForSend, releaseDraftClaim, draftHash, type StoredDraft,
 } from './drafts.js';
 import type { AuditAction } from '../shared/types.js';
-import type { DraftInput, MailboxSummary, MailFolder, MailLabel, MailMessageSummary } from './types.js';
+import type { DraftInput, ReplyTarget, MailboxSummary, MailFolder, MailLabel, MailMessageSummary } from './types.js';
 
 export interface MailCaller {
   agent_name: string;
@@ -234,6 +234,11 @@ export async function mailDraft(caller: MailCaller, input: {
     format: input.format === 'html' ? 'html' : 'text',
     ...(input.in_reply_to ? { in_reply_to: String(input.in_reply_to).slice(0, 998) } : {}),
   };
+  return saveCheckedDraft(caller, m, draft);
+}
+
+/** Validates a draft, saves it in the provider and locally, and returns the preview the owner approves. */
+async function saveCheckedDraft(caller: MailCaller, m: Mailbox, draft: DraftInput) {
   if (!draft.to.length) throw new MailPolicyError('At least one "to" recipient is required');
   if (draft.to.length + draft.cc.length + draft.bcc.length > LIMITS.recipients) throw new MailPolicyError('Too many recipients');
   if (draft.subject.length > LIMITS.subject) throw new MailPolicyError('Subject too long');
@@ -259,14 +264,80 @@ export async function mailDraft(caller: MailCaller, input: {
   }
 
   const blocked = [...draft.to, ...draft.cc, ...draft.bcc].filter((a) => !allowed(a, m.config.recipient_allowlist));
+  const { reply, ...shown } = draft;
   return {
     draft_id: rec.id,
     content_hash: rec.content_hash,
     send_mode: m.config.send_mode,
-    preview: { from: rec.from, ...draft },
+    preview: {
+      from: rec.from,
+      ...shown,
+      ...(reply ? { replying_to: { from: reply.original_from, subject: reply.original_subject, message_id: reply.message_id } } : {}),
+    },
     ...(blocked.length ? { warning: `These recipients are not on the mailbox allowlist, so this draft cannot be sent: ${blocked.join(', ')}` } : {}),
     next_step: sendInstructions(m.config.send_mode),
   };
+}
+
+const MAX_REFERENCES = 20;
+
+/**
+ * Saves a reply to an existing message as a draft. Recipients, subject and
+ * thread headers come from the original message, so the reply lands in the
+ * same thread. It is sent like any draft: mail_send with the content hash.
+ */
+export async function mailReply(caller: MailCaller, input: {
+  mailbox_id: string; folder_id: string; message_id: string; body: string;
+  reply_all?: boolean | undefined; cc?: string[] | undefined; bcc?: string[] | undefined;
+  subject?: string | undefined; format?: 'text' | 'html' | undefined;
+}) {
+  const m = await resolve(caller, input.mailbox_id);
+  await requireWrite(caller, m, 'Saving a reply');
+  checkIds([input.folder_id, input.message_id]);
+
+  let ctx;
+  try {
+    ctx = await getProvider(m).replyContext(input.folder_id, input.message_id);
+  } catch (e) { return wrapProviderError(e); }
+
+  const self = m.config.email.toLowerCase();
+  const valid = (list: string[]) => list.filter((a) => EMAIL_RE.test(a));
+  // Reply-To wins over From, as in every mail client
+  let to = valid(ctx.reply_to.length ? ctx.reply_to : [ctx.from]);
+  // Replying to a message we sent ourselves: answer its recipients instead
+  if (to.every((a) => a === self)) to = valid(ctx.to).filter((a) => a !== self);
+  const extraCc = input.reply_all
+    ? valid([...ctx.to, ...ctx.cc]).filter((a) => a !== self && !to.includes(a))
+    : [];
+  const cc = [...new Set([...extraCc, ...normalizeAddresses(input.cc, 'cc').map((a) => a.toLowerCase())])].filter((a) => !to.includes(a));
+  if (!to.length) throw new MailPolicyError('Could not find who to reply to in the original message.');
+
+  const original = ctx.subject.replace(/[\r\n]+/g, ' ').trim();
+  const subject = input.subject !== undefined && String(input.subject).trim()
+    ? String(input.subject)
+    : (/^re:/i.test(original) ? original : `Re: ${original}`.trim());
+
+  const references = [...ctx.references, ...(ctx.message_id_header ? [ctx.message_id_header] : [])]
+    .filter((r, i, all) => all.indexOf(r) === i)
+    .slice(-MAX_REFERENCES);
+  const reply: ReplyTarget = {
+    message_id: input.message_id,
+    folder_id: input.folder_id,
+    references,
+    original_from: ctx.from,
+    original_subject: original.slice(0, LIMITS.subject),
+  };
+
+  return saveCheckedDraft(caller, m, {
+    to,
+    cc,
+    bcc: normalizeAddresses(input.bcc, 'bcc'),
+    subject,
+    body: String(input.body ?? ''),
+    format: input.format === 'html' ? 'html' : 'text',
+    ...(ctx.message_id_header ? { in_reply_to: ctx.message_id_header } : {}),
+    reply,
+  });
 }
 
 function sendInstructions(mode: string): string {
@@ -343,12 +414,15 @@ export async function mailSend(caller: MailCaller, input: { draft_id: string; co
 
   if (!claimDraftForSend(d.id, d.content_hash)) return deny('This draft was already sent.');
   try {
-    await getProvider(m).send(m.config.email, d.draft);
+    const p = getProvider(m);
+    const reply = d.draft.reply;
+    if (reply) await p.sendReply(m.config.email, { ...d.draft, reply });
+    else await p.send(m.config.email, d.draft);
   } catch (e) {
     releaseDraftClaim(d.id);
     return wrapProviderError(e);
   }
   recordSend(m);
   await audit(caller, m, 'mail_send', d.id);
-  return { ok: true, sent: true, draft_id: d.id };
+  return { ok: true, sent: true, draft_id: d.id, ...(d.draft.reply ? { in_thread: true } : {}) };
 }

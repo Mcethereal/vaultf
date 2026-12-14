@@ -158,6 +158,7 @@ export async function renderMail(root: HTMLElement, profileId: string) {
           <div style="font-size:12px;color:var(--muted);margin-bottom:6px">
             by ${escHtml(d.created_by)} · ${new Date(d.created_at).toLocaleString()} ${d.approved_at ? '· <b>approved</b>' : ''}
           </div>
+          ${d.reply ? `<div style="font-size:12.5px;margin-bottom:6px;padding:6px 8px;border-left:3px solid var(--accent, var(--border));background:var(--surface-2);border-radius:6px"><b>Reply in thread</b> to ${escHtml(d.reply.original_from)}: “${escHtml(d.reply.original_subject)}”</div>` : ''}
           <div style="font-size:13px"><b>To:</b> ${escHtml(d.to.join(', '))}</div>
           ${d.cc.length ? `<div style="font-size:13px"><b>Cc:</b> ${escHtml(d.cc.join(', '))}</div>` : ''}
           ${d.bcc.length ? `<div style="font-size:13px"><b>Bcc:</b> ${escHtml(d.bcc.join(', '))}</div>` : ''}
