@@ -10,7 +10,7 @@ import { isLocked } from '../server/session.js';
 import { verifyAgentToken, type AgentClaims } from '../server/auth.js';
 import { redactText } from '../shared/redact.js';
 import {
-  mailListMailboxes, mailListFolders, mailSearch, mailRead, mailDraft, mailSend,
+  mailListMailboxes, mailListFolders, mailSearch, mailRead, mailDraft, mailReply, mailSend,
   mailMarkRead, mailMove, mailLabel, mailArchive, type MailCaller,
 } from './service.js';
 
@@ -89,7 +89,8 @@ export function registerMailTools(server: McpServer): void {
 
   server.tool(
     'mail_draft',
-    'Save a draft (needs a write key). Returns draft_id, content_hash and a full preview. ' +
+    'Save a draft of a NEW email (needs a write key). To answer an email you read, use mail_reply instead, so the answer stays in the same thread. ' +
+      'Returns draft_id, content_hash and a full preview. ' +
       'To send: show the owner the full preview, and only after the owner says to send, call mail_send.',
     {
       scoped_token: token,
@@ -106,8 +107,29 @@ export function registerMailTools(server: McpServer): void {
   );
 
   server.tool(
+    'mail_reply',
+    'Reply to an existing email in its original thread (needs a write key). Prefer this over mail_draft whenever you answer a message. ' +
+      'Takes the folder_id and message_id from mail_search. Recipients (Reply-To or sender, plus everyone else with reply_all), ' +
+      'the "Re:" subject and the thread headers are filled in from the original. Saves a draft and returns draft_id, content_hash and a preview ' +
+      'that names the message being answered. Send it like any draft: show the owner the preview, and only after they say to send, call mail_send.',
+    {
+      scoped_token: token,
+      mailbox_id: mailboxId,
+      folder_id: z.string().describe('Folder id of the message being answered, from mail_search.'),
+      message_id: z.string().describe('Message id of the message being answered, from mail_search.'),
+      body: z.string().describe('Your reply. The original is not quoted automatically.'),
+      reply_all: z.boolean().optional().describe('Also reply to the original To and Cc recipients.'),
+      cc: z.array(z.string()).max(50).optional(),
+      bcc: z.array(z.string()).max(50).optional(),
+      subject: z.string().max(998).optional().describe('Defaults to "Re: <original subject>".'),
+      format: z.enum(['text', 'html']).optional(),
+    },
+    guarded((c, a: Parameters<typeof mailReply>[1] & { scoped_token: string }) => mailReply(c, a)),
+  );
+
+  server.tool(
     'mail_send',
-    'Send a saved draft exactly as saved. Only call this after the owner has seen the full draft and told you to send it. ' +
+    'Send a saved draft (from mail_draft or mail_reply) exactly as saved; a reply goes into the original thread. Only call this after the owner has seen the full draft and told you to send it. ' +
       'Takes the draft_id and content_hash from mail_draft; refuses if the draft changed. Rate-limited per mailbox.',
     {
       scoped_token: token,

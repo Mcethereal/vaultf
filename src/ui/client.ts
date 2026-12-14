@@ -21,6 +21,8 @@ export type { MailboxSummary, SendMode, Profile };
 export interface PendingDraft {
   id: string; from: string; to: string[]; cc: string[]; bcc: string[];
   subject: string; body: string; format: 'text' | 'html'; content_hash: string;
+  /** Set when the draft is a reply in an existing thread. */
+  reply?: { message_id: string; original_from: string; original_subject: string };
   approved_at: number | null; created_by: string; created_at: number;
 }
 

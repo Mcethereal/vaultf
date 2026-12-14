@@ -85,7 +85,35 @@ export interface DraftInput {
   subject: string;
   body: string;
   format: 'text' | 'html';
+  /** Message-ID header of the email being replied to (draft threading). */
   in_reply_to?: string;
+  /** Set when this draft is a reply in an existing thread (saved by mail_reply). */
+  reply?: ReplyTarget;
+}
+
+/** The message a reply draft answers. Sent through the provider's reply API so it stays in the thread. */
+export interface ReplyTarget {
+  /** Provider message id of the original (numeric for Zoho). */
+  message_id: string;
+  folder_id: string;
+  /** Message-ID headers of the earlier messages in the thread, oldest first, ending with the original's. */
+  references: string[];
+  /** Shown to the owner so they can see what is being answered. */
+  original_from: string;
+  original_subject: string;
+}
+
+/** Headers of an existing message that a reply needs. */
+export interface ReplyContext {
+  from: string;
+  to: string[];
+  cc: string[];
+  reply_to: string[];
+  subject: string;
+  /** Message-ID header, e.g. "<abc@mail.example>", or null if the provider did not return one. */
+  message_id_header: string | null;
+  /** References header, oldest first. */
+  references: string[];
 }
 
 export interface ListOptions {
@@ -106,8 +134,12 @@ export interface MailProvider {
   listMessages(opts: ListOptions): Promise<MailMessageSummary[]>;
   search(query: string, opts: { limit: number; start: number }): Promise<MailMessageSummary[]>;
   read(folderId: string, messageId: string): Promise<MailMessage>;
+  /** Sender, recipients and threading headers of a message, for building a reply. */
+  replyContext(folderId: string, messageId: string): Promise<ReplyContext>;
   saveDraft(from: string, draft: DraftInput): Promise<{ remote_id: string | null }>;
   send(from: string, draft: DraftInput): Promise<{ remote_id: string | null }>;
+  /** Sends draft as a reply to draft.reply.message_id, in the same thread. */
+  sendReply(from: string, draft: DraftInput & { reply: ReplyTarget }): Promise<{ remote_id: string | null }>;
   markRead(messageIds: string[], read: boolean): Promise<void>;
   move(messageIds: string[], destFolderId: string): Promise<void>;
   applyLabel(messageIds: string[], labelId: string): Promise<void>;
