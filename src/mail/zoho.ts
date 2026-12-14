@@ -9,6 +9,7 @@ import { mailRequest, idList, MailHttpError } from './http.js';
 import { getRegion } from './regions.js';
 import type {
   MailProvider, MailFolder, MailLabel, MailMessageSummary, MailMessage, DraftInput, ListOptions,
+  ReplyContext, ReplyTarget,
 } from './types.js';
 
 // ─── OAuth ────────────────────────────────────────────────────────────────────
@@ -96,6 +97,35 @@ function toSummary(m: Record<string, unknown>): MailMessageSummary {
   };
 }
 
+/**
+ * Pulls bare addresses out of a header value. Zoho returns address fields
+ * HTML-escaped ("Name&lt;a@b.example&gt;"), comma separated, or as arrays.
+ */
+export function parseAddresses(v: unknown): string[] {
+  const parts = Array.isArray(v) ? v.map(str) : [str(v)];
+  const out: string[] = [];
+  for (const part of parts) {
+    const text = part.replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&amp;/gi, '&');
+    for (const m of text.matchAll(/[^\s<>(),;:"'\\]+@[^\s<>(),;:"'\\]+\.[^\s<>(),;:"'\\]+/g)) {
+      const a = m[0].toLowerCase();
+      if (!out.includes(a)) out.push(a);
+    }
+  }
+  return out;
+}
+
+/** Message-ID tokens ("<id@host>") from a header value, in order. */
+export function parseMessageIds(v: unknown): string[] {
+  const text = (Array.isArray(v) ? v.map(str).join(' ') : str(v)).replace(/&lt;/gi, '<').replace(/&gt;/gi, '>');
+  return [...text.matchAll(/<[^<>\s]{1,250}>/g)].map((m) => m[0]);
+}
+
+/** Case-insensitive lookup in Zoho's JSON header map ({ "Message-Id": ["<...>"] }). */
+function header(map: Record<string, unknown>, name: string): unknown {
+  const key = Object.keys(map).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : map[key];
+}
+
 export class ZohoProvider implements MailProvider {
   private readonly base: string;
 
@@ -179,7 +209,34 @@ export class ZohoProvider implements MailProvider {
     };
   }
 
-  private messageBody(from: string, draft: DraftInput, mode?: 'draft'): string {
+  async replyContext(folderId: string, messageId: string): Promise<ReplyContext> {
+    idList([folderId, messageId]);
+    const path = `/folders/${folderId}/messages/${messageId}`;
+    const [details, headers] = await Promise.all([
+      this.call(`${path}/details`),
+      // raw=false: headers as { name: [values] }
+      this.call(`${path}/header?raw=false`).catch(() => null),
+    ]);
+    const d = this.data<Record<string, unknown>>(details) ?? {};
+    const hc = (this.data<Record<string, unknown>>(headers) ?? {})['headerContent'];
+    const h = hc && typeof hc === 'object' ? hc as Record<string, unknown> : {};
+    const from = parseAddresses(d['fromAddress'] ?? header(h, 'From'))[0] ?? '';
+    return {
+      from,
+      to: parseAddresses(d['toAddress'] ?? header(h, 'To')),
+      cc: parseAddresses(d['ccAddress'] ?? header(h, 'Cc')),
+      reply_to: parseAddresses(header(h, 'Reply-To')),
+      subject: str(d['subject'] ?? (Array.isArray(header(h, 'Subject')) ? (header(h, 'Subject') as unknown[])[0] : '')),
+      message_id_header: parseMessageIds(header(h, 'Message-Id'))[0] ?? null,
+      references: parseMessageIds(header(h, 'References')),
+    };
+  }
+
+  private messageBody(from: string, draft: DraftInput, mode?: 'draft', action?: 'reply'): string {
+    // The reply API threads by the message id in the URL and is strict about
+    // unknown keys, so threading headers only go on saved drafts and plain sends.
+    const threading = action !== 'reply';
+    const refs = threading ? draft.reply?.references ?? [] : [];
     return JSON.stringify({
       fromAddress: from,
       toAddress: draft.to.join(','),
@@ -188,8 +245,11 @@ export class ZohoProvider implements MailProvider {
       subject: draft.subject,
       content: draft.body,
       mailFormat: draft.format === 'html' ? 'html' : 'plaintext',
-      ...(draft.in_reply_to ? { inReplyTo: draft.in_reply_to } : {}),
+      ...(threading && draft.in_reply_to ? { inReplyTo: draft.in_reply_to } : {}),
+      // Thread history for reply drafts saved in Zoho (Save Draft API: refHeader)
+      ...(refs.length ? { refHeader: refs.join(' ') } : {}),
       ...(mode ? { mode } : {}),
+      ...(action ? { action } : {}),
     });
   }
 
@@ -201,6 +261,17 @@ export class ZohoProvider implements MailProvider {
 
   async send(from: string, draft: DraftInput): Promise<{ remote_id: string | null }> {
     const body = await this.call('/messages', { method: 'POST', body: this.messageBody(from, draft) });
+    const d = this.data<Record<string, unknown>>(body);
+    return { remote_id: d && d['messageId'] !== undefined ? str(d['messageId']) : null };
+  }
+
+  /** Zoho "Send Reply to an Email": POST /messages/{messageId} with action=reply keeps the thread. */
+  async sendReply(from: string, draft: DraftInput & { reply: ReplyTarget }): Promise<{ remote_id: string | null }> {
+    idList([draft.reply.message_id]);
+    const body = await this.call(`/messages/${draft.reply.message_id}`, {
+      method: 'POST',
+      body: this.messageBody(from, draft, undefined, 'reply'),
+    });
     const d = this.data<Record<string, unknown>>(body);
     return { remote_id: d && d['messageId'] !== undefined ? str(d['messageId']) : null };
   }

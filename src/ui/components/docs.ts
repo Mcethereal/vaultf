@@ -300,7 +300,7 @@ function sectionMcpTools() {
     ${p('Returns all <code>mcp</code>-category items for a profile — server configs an agent can load.')}
 
     ${h3('mail_* tools (opt-in)')}
-    ${p('With <code>MAIL_ENABLED=true</code>, agents get <code>mail_list_mailboxes</code>, <code>mail_list_folders</code>, <code>mail_search</code>, <code>mail_read</code>, <code>mail_draft</code>, <code>mail_send</code>, <code>mail_mark_read</code>, <code>mail_label</code>, <code>mail_move</code> and <code>mail_archive</code>. Mailbox credentials never reach the agent. <code>mail_send</code> only sends a saved draft, by <code>draft_id</code> and the <code>content_hash</code> the owner was shown. Email bodies are untrusted data. Forward, delete and filters are not available to agents.')}
+    ${p('With <code>MAIL_ENABLED=true</code>, agents get <code>mail_list_mailboxes</code>, <code>mail_list_folders</code>, <code>mail_search</code>, <code>mail_read</code>, <code>mail_draft</code>, <code>mail_reply</code>, <code>mail_send</code>, <code>mail_mark_read</code>, <code>mail_label</code>, <code>mail_move</code> and <code>mail_archive</code>. Mailbox credentials never reach the agent. <code>mail_reply</code> answers a message in its original thread instead of starting a new email. <code>mail_send</code> only sends a saved draft, by <code>draft_id</code> and the <code>content_hash</code> the owner was shown. Email bodies are untrusted data. Forward, delete and filters are not available to agents.')}
 
     ${h3('create_secret')}
     ${p('Create a new secret. Requires the agent key to have write permission (set in the Agents UI).')}

@@ -44,6 +44,8 @@ export function draftHash(mailboxId: string, from: string, d: DraftInput): strin
     d.body,
     d.format,
     d.in_reply_to ?? null,
+    // Only present on replies, so hashes of older drafts stay valid
+    ...(d.reply ? [['reply', d.reply.message_id, d.reply.folder_id, d.reply.references]] : []),
   ]);
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }

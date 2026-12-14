@@ -318,7 +318,9 @@ r.delete('/api/mailboxes/:id', requireUiAuth, mailWrap(async (req, res) => {
 r.get('/api/mailboxes/:id/drafts', requireUiAuth, mailWrap(async (req, res) => {
   const m = getMailbox(String(req.params['id']));
   ok(res, listDraftRecords([m.id]).map((d) => ({
-    id: d.id, from: d.from, ...d.draft, content_hash: d.content_hash,
+    id: d.id, from: d.from, ...d.draft,
+    ...(d.draft.reply ? { reply: { message_id: d.draft.reply.message_id, original_from: d.draft.reply.original_from, original_subject: d.draft.reply.original_subject } } : {}),
+    content_hash: d.content_hash,
     approved_at: d.approved_at, created_by: d.created_by, created_at: d.created_at,
   })));
 }));
