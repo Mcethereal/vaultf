@@ -220,7 +220,7 @@ export async function streamEvents(onEvent: (e: LiveEvent) => void, signal: Abor
   }
 }
 
-export type ClientId = 'claude-desktop' | 'claude-code' | 'antigravity';
+export type ClientId = 'claude-desktop' | 'claude-code' | 'antigravity' | 'freebuff' | 'custom';
 export interface ClientInfo { id: ClientId; name: string; detected: boolean; configured: boolean; where: string; running?: boolean }
 export const connectClients = () => req<{ clients: ClientInfo[]; platform: string }>('GET', '/connect/clients');
 export interface ConnectResult {
@@ -232,7 +232,7 @@ export interface ConnectResult {
   next_steps: string[];
   claude_desktop_running?: boolean;
 }
-export const connectAgent = (d: { client: ClientId; name?: string; agent_id?: string; profiles: string[]; can_write: boolean }) =>
+export const connectAgent = (d: { client: ClientId; name?: string; agent_id?: string; profiles: string[]; can_write: boolean; config_path?: string }) =>
   req<ConnectResult>('POST', '/connect', d);
 export const restartClaudeDesktop = () => req<{ ok: boolean; message: string }>('POST', '/connect/restart-claude-desktop');
 export const updateAgent = (id: string, d: { skills?: string[]; about?: string }) => req<AgentKey>('PUT', `/agents/${encodeURIComponent(id)}`, d);

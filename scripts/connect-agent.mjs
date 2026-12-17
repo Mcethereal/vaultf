@@ -6,6 +6,8 @@
  *   node scripts/connect-agent.mjs claude-desktop   Claude Desktop (claude_desktop_config.json)
  *   node scripts/connect-agent.mjs antigravity      Google Antigravity (~/.gemini/config/mcp_config.json)
  *   node scripts/connect-agent.mjs claude-code      Claude Code CLI (claude mcp add-json, user scope)
+ *   node scripts/connect-agent.mjs freebuff         Freebuff CLI (~/.agents/mcp.json)
+ *   node scripts/connect-agent.mjs custom <path>    Any mcp.json file path
  *
  * Asks for an agent key (or reads VAULTF_AGENT_KEY), checks it against the
  * running VaultF server through the same stdio bridge the agent will use,
@@ -14,7 +16,8 @@
  * the UI wizard.
  *
  * Test hooks: CLAUDE_CONFIG_DIRS (paths separated by ";") replaces the Claude
- * Desktop search; ANTIGRAVITY_CONFIG_FILES (";") replaces the Antigravity one.
+ * Desktop search; ANTIGRAVITY_CONFIG_FILES (";") replaces the Antigravity one;
+ * FREEBUFF_CONFIG_FILES (";") replaces the Freebuff one.
  */
 
 import { existsSync } from 'node:fs';
@@ -65,6 +68,7 @@ function askHidden(question) {
 
 async function main() {
   const clientId = (process.argv[2] ?? 'claude-desktop').toLowerCase();
+  const configPath = process.argv[3];
 
   if (!existsSync(BRIDGE) || !existsSync(LIB)) {
     say('  Building VaultF (dist/)...');
@@ -74,6 +78,7 @@ async function main() {
   }
   const lib = await import(pathToFileURL(LIB).href);
   if (!lib.isClientId(clientId)) fail(`Unknown agent "${clientId}". Use one of: ${Object.keys(lib.CLIENTS).join(', ')}`);
+  if (clientId === 'custom' && !configPath) fail('Provide the path to the mcp.json file: node scripts/connect-agent.mjs custom <path-to-mcp.json>');
   const client = lib.CLIENTS[clientId];
 
   say('');
@@ -104,7 +109,7 @@ async function main() {
   }
 
   let written;
-  try { written = lib.writeClientConfig(clientId, key); }
+  try { written = lib.writeClientConfig(clientId, key, configPath ? { configPath } : undefined); }
   catch (e) { fail(e instanceof Error ? e.message : String(e)); }
 
   say('');

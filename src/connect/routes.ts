@@ -10,7 +10,7 @@ import { createAgentKey, rotateAgentKey, listAgentKeys, deleteUnusedAgentKey, up
 import { listProfiles } from '../server/profiles.js';
 import { redactText } from '../shared/redact.js';
 import {
-  CLIENTS, ConnectError, checkKey, detectClients, isClientId, nextSteps, restartClaudeDesktop, writeClientConfig, claudeDesktopPids,
+  CLIENTS, ConnectError, checkKey, detectClients, isClientId, nextSteps, resolveCustomConfigPath, restartClaudeDesktop, writeClientConfig, claudeDesktopPids,
 } from './clients.js';
 
 function ok<T>(res: Response, data: T, status = 200) { res.status(status).json({ ok: true, data }); }
@@ -30,13 +30,20 @@ export function registerConnectRoutes(r: Router): void {
   }));
 
   /**
-   * Body: { client, name, profiles, can_write, agent_id? }. With agent_id the
+   * Body: { client, name, profiles, can_write, agent_id?, config_path? }. With agent_id the
    * existing agent gets a new key (its name, skills and board history stay).
    */
   r.post('/api/connect', requireUiAuth, wrap(async (req, res) => {
-    const b = req.body as { client?: unknown; name?: unknown; profiles?: unknown; can_write?: unknown; agent_id?: unknown };
+    const b = req.body as { client?: unknown; name?: unknown; profiles?: unknown; can_write?: unknown; agent_id?: unknown; config_path?: unknown };
     if (!isClientId(b.client)) throw new ConnectError(`client must be one of: ${Object.keys(CLIENTS).join(', ')}`);
     const client = b.client;
+    let configPath: string | undefined;
+    if (client === 'custom') {
+      if (typeof b.config_path !== 'string' || !b.config_path.trim()) {
+        throw new ConnectError("Enter the path to the app's mcp.json file");
+      }
+      configPath = resolveCustomConfigPath(b.config_path);
+    }
     const profiles = Array.isArray(b.profiles) ? b.profiles.map(String) : [];
     if (!profiles.length) throw new ConnectError('Pick at least one profile');
     if (profiles.includes('*') && profiles.length !== 1) throw new ConnectError('Use either all profiles or a list, not both');
@@ -61,7 +68,7 @@ export function registerConnectRoutes(r: Router): void {
 
     let written;
     try {
-      written = writeClientConfig(client, rawKey);
+      written = writeClientConfig(client, rawKey, configPath ? { configPath } : undefined);
     } catch (e) {
       if (fresh) deleteUnusedAgentKey(id);
       throw e;

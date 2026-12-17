@@ -13,6 +13,8 @@ process.env['VAULT_DATA_DIR'] = tmpDir;
 process.env['AUTO_LOCK_MINUTES'] = '60';
 const claudeDir = join(tmpDir, 'claude-config');
 process.env['CLAUDE_CONFIG_DIRS'] = claudeDir;
+const freebuffFile = join(tmpDir, 'agents', 'mcp.json');
+process.env['FREEBUFF_CONFIG_FILES'] = freebuffFile;
 
 import express from 'express';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -226,6 +228,56 @@ describe('connect wizard', () => {
   it('rejects unknown clients and profiles', async () => {
     expect((await api('POST', '/api/connect', { client: 'notepad', name: 'x', profiles: ['work'] })).error).toMatch(/client must be/);
     expect((await api('POST', '/api/connect', { client: 'antigravity', name: 'x', profiles: ['nope'] })).error).toMatch(/Unknown profile/);
+  });
+
+  it('connects Freebuff by writing ~/.agents/mcp.json (via FREEBUFF_CONFIG_FILES), keeps other servers, never leaks the key, and passes live check', async () => {
+    mkdirSync(join(tmpDir, 'agents'), { recursive: true });
+    writeFileSync(freebuffFile, JSON.stringify({ mcpServers: { obscura: { command: 'obscura', args: ['mcp'] } } }));
+    const r = await api('POST', '/api/connect', { client: 'freebuff', name: 'Freebuff', profiles: ['work'], can_write: false });
+    expect(r.ok).toBe(true);
+    const cfg = JSON.parse(readFileSync(freebuffFile, 'utf8')) as {
+      mcpServers: Record<string, { command: string; args: string[]; env: { VAULTF_AGENT_KEY: string }; timeoutSeconds?: number }>;
+    };
+    expect(cfg.mcpServers['obscura']).toEqual({ command: 'obscura', args: ['mcp'] });
+    expect(cfg.mcpServers['vaultf']!.timeoutSeconds).toBeUndefined();
+    const key = cfg.mcpServers['vaultf']!.env.VAULTF_AGENT_KEY;
+    expect(key).toMatch(/^[0-9a-f]{80}$/);
+    expect(r.raw).not.toContain(key);
+    expect(r.data!['check']).toMatchObject({ ok: true, profiles: ['work'], you: 'Freebuff' });
+  }, 30_000);
+
+  it('connects a custom MCP app by writing the given mcp.json path and passes live check', async () => {
+    const customFile = join(tmpDir, 'cursor', 'mcp.json');
+    const r = await api('POST', '/api/connect', { client: 'custom', name: 'Cursor', config_path: customFile, profiles: ['work'], can_write: false });
+    expect(r.ok).toBe(true);
+    const cfg = JSON.parse(readFileSync(customFile, 'utf8')) as {
+      mcpServers: Record<string, { env: { VAULTF_AGENT_KEY: string } }>;
+    };
+    const key = cfg.mcpServers['vaultf']!.env.VAULTF_AGENT_KEY;
+    expect(key).toMatch(/^[0-9a-f]{80}$/);
+    expect(r.raw).not.toContain(key);
+    expect(r.data!['files']).toEqual([customFile]);
+    expect(r.data!['check']).toMatchObject({ ok: true, profiles: ['work'], you: 'Cursor' });
+  }, 30_000);
+
+  it('rejects custom client without a valid .json config_path without leaving an agent key behind', async () => {
+    const rMissing = await api('POST', '/api/connect', { client: 'custom', name: 'custom-missing', profiles: ['work'] });
+    expect(rMissing.ok).toBe(false);
+    expect(rMissing.error).toMatch(/mcp\.json/);
+    const rInvalid = await api('POST', '/api/connect', { client: 'custom', name: 'custom-invalid', config_path: 'not-a-json-file.txt', profiles: ['work'] });
+    expect(rInvalid.ok).toBe(false);
+    expect(rInvalid.error).toMatch(/\.json/);
+    const agents = await api('GET', '/api/agents');
+    expect(JSON.stringify(agents.data)).not.toContain('custom-missing');
+    expect(JSON.stringify(agents.data)).not.toContain('custom-invalid');
+  });
+
+  it('lists freebuff and custom in GET /api/connect/clients', async () => {
+    const r = await api('GET', '/api/connect/clients');
+    expect(r.ok).toBe(true);
+    const clients = r.data!['clients'] as Array<{ id: string; detected: boolean; configured: boolean }>;
+    expect(clients.find((c) => c.id === 'freebuff')).toMatchObject({ id: 'freebuff', detected: true, configured: true });
+    expect(clients.find((c) => c.id === 'custom')).toMatchObject({ id: 'custom', detected: true, configured: false });
   });
 });
 

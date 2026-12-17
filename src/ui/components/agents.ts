@@ -48,7 +48,13 @@ function toolCard(t: ToolDef): string {
   </div>`;
 }
 
-const CLIENT_LABEL: Record<string, string> = { 'claude-desktop': 'Claude Desktop', 'claude-code': 'Claude Code', antigravity: 'Antigravity' };
+const CLIENT_LABEL: Record<string, string> = {
+  'claude-desktop': 'Claude Desktop',
+  'claude-code': 'Claude Code',
+  antigravity: 'Antigravity',
+  freebuff: 'Freebuff',
+  custom: 'Other MCP app',
+};
 
 export async function renderAgents(root: HTMLElement) {
   root.innerHTML = `<div class="page">
@@ -172,7 +178,7 @@ export async function renderAgents(root: HTMLElement) {
       listEl.innerHTML = `<div class="empty-state empty-hero" style="padding:36px 24px">
         <div class="empty-art">${icon('robot', 28)}</div>
         <div class="empty-title">No agents connected yet</div>
-        <div class="empty-desc">Press <strong>Connect an agent</strong>: VaultF makes a key, writes it into Claude Desktop, Claude Code or Antigravity for you and checks the connection. You never copy the key. Other apps: use <strong>New key manually</strong> or <code>npm run vaultf -- mcp-config</code>.</div>
+        <div class="empty-desc">Press <strong>Connect an agent</strong>: VaultF makes a key, writes it into Claude Desktop, Claude Code, Antigravity, Freebuff or any other MCP app for you and checks the connection. You never copy the key. Other apps: use <strong>New key manually</strong> or <code>npm run vaultf -- mcp-config</code>.</div>
         <button class="btn-primary btn-icon" id="btn-connect-empty" style="margin-top:14px">${icon('plug', 14)} Connect an agent</button>
       </div>`;
       listEl.querySelector('#btn-connect-empty')?.addEventListener('click', () => openConnectWizard(agents, null));
@@ -272,6 +278,8 @@ const WIZ_CLIENTS: Array<{ id: api.ClientId; name: string; desc: string; color: 
   { id: 'claude-desktop', name: 'Claude Desktop', desc: 'The Claude app for Windows and Mac.', color: '#d97757' },
   { id: 'claude-code', name: 'Claude Code', desc: 'The claude command line, every project.', color: '#6366f1' },
   { id: 'antigravity', name: 'Antigravity', desc: 'Google Antigravity (Gemini).', color: '#0ea5e9' },
+  { id: 'freebuff', name: 'Freebuff', desc: 'Freebuff CLI (~/.agents/mcp.json).', color: '#10b981' },
+  { id: 'custom', name: 'Other MCP app', desc: 'Write directly into any mcp.json file (Cursor, Kiro, Windsurf, etc.).', color: '#8b5cf6' },
 ];
 
 /**
@@ -282,7 +290,7 @@ const WIZ_CLIENTS: Array<{ id: api.ClientId; name: string; desc: string; color: 
 function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
-  overlay.innerHTML = `<div class="modal wizard" style="max-width:620px">
+  overlay.innerHTML = `<div class="modal wizard" style="max-width:680px">
     <div class="modal-title">${icon('plug', 16)} ${reconnect ? `Reconnect ${escHtml(reconnect.name)}` : 'Connect an agent'}</div>
     <div id="wiz-body"></div>
   </div>`;
@@ -294,21 +302,49 @@ function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
   let detected: api.ClientInfo[] = [];
   let platform = '';
   let client: api.ClientId = (reconnect?.client as api.ClientId | null) ?? 'claude-desktop';
+  let customConfigPath = '';
+
+  function clientStateInfo(id: api.ClientId): { text: string; ok: boolean } {
+    const d = detected.find(x => x.id === id);
+    if (!d) return { text: '', ok: false };
+    if (id === 'custom') return { text: 'Any mcp.json path', ok: false };
+    return {
+      text: d.configured ? 'VaultF already added' : d.detected ? 'Found on this PC' : 'Not found',
+      ok: d.detected,
+    };
+  }
+
+  function updateClientStates() {
+    for (const c of WIZ_CLIENTS) {
+      const el = body.querySelector<HTMLElement>(`[data-client-state="${c.id}"]`);
+      if (!el) continue;
+      const info = clientStateInfo(c.id);
+      el.textContent = info.text;
+      el.className = `client-state${info.ok ? ' ok' : ''}`;
+      el.style.display = info.text ? '' : 'none';
+    }
+  }
 
   function stepChoose() {
-    const active = agents.filter(a => a.revoked_at === null);
     body.innerHTML = `
       <p class="text-muted text-sm" style="margin-bottom:14px">VaultF makes a key for the app, writes it into the app's settings on this PC and checks the connection. You never see or copy the key, and no chat ever gets it.</p>
       <div class="form-row"><label>App</label>
         <div class="client-cards">${WIZ_CLIENTS.map(c => {
-          const d = detected.find(x => x.id === c.id);
-          const state = !d ? '' : d.configured ? 'VaultF already added' : d.detected ? 'Found on this PC' : 'Not found';
-          return `<button class="client-card ${c.id === client ? 'active' : ''}" data-client="${c.id}">
+          return `<button type="button" class="client-card ${c.id === client ? 'active' : ''}" data-client="${c.id}">
             <span class="brand-tile" style="width:30px;height:30px;--brand:${c.color}">${icon('robot', 14)}</span>
             <strong>${c.name}</strong><span class="text-muted text-sm">${c.desc}</span>
-            ${state ? `<span class="client-state ${d?.detected ? 'ok' : ''}">${state}</span>` : ''}
+            <span class="client-state" data-client-state="${c.id}" style="display:none"></span>
           </button>`;
         }).join('')}</div>
+      </div>
+      <div class="form-row" id="w-config-path-row" style="${client === 'custom' ? '' : 'display:none'}">
+        <label>MCP config file path</label>
+        <input id="w-config-path" placeholder="~/.cursor/mcp.json" value="${escHtml(customConfigPath)}" autocomplete="off" />
+        <div class="path-chips">
+          <button type="button" class="path-chip" data-path-preset="~/.cursor/mcp.json">~/.cursor/mcp.json</button>
+          <button type="button" class="path-chip" data-path-preset="~/.kiro/settings/mcp.json">~/.kiro/settings/mcp.json</button>
+          <button type="button" class="path-chip" data-path-preset="~/.agents/mcp.json">~/.agents/mcp.json</button>
+        </div>
       </div>
       ${reconnect ? `<div class="info-banner">${icon('info', 14)}<span>${escHtml(reconnect.name)} gets a new key. The old key stops working at once; its name, skills and board history stay.</span></div>`
         : `<div class="form-row"><label>Agent name <span class="text-muted" style="text-transform:none;letter-spacing:0;font-weight:400">(other agents address it by this name)</span></label>
@@ -321,8 +357,18 @@ function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
         <button class="btn-ghost" id="w-cancel">Cancel</button>
         <button class="btn-primary" id="w-go">${icon('plug', 13)} ${reconnect ? 'Reconnect' : 'Connect'}</button>
       </div>`;
+    updateClientStates();
     const nameEl = body.querySelector<HTMLInputElement>('#w-name');
     const hintEl = body.querySelector<HTMLElement>('#w-name-hint');
+    const pathRow = body.querySelector<HTMLElement>('#w-config-path-row');
+    const pathEl = body.querySelector<HTMLInputElement>('#w-config-path');
+    pathEl?.addEventListener('input', () => { customConfigPath = pathEl.value; });
+    body.querySelectorAll<HTMLButtonElement>('[data-path-preset]').forEach(btn => btn.addEventListener('click', () => {
+      if (!pathEl) return;
+      pathEl.value = btn.dataset['pathPreset'] ?? '';
+      customConfigPath = pathEl.value;
+      pathEl.focus();
+    }));
     const suggest = () => {
       if (!nameEl) return;
       const base: string = client;
@@ -343,6 +389,7 @@ function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
       const prevDefault = nameEl && WIZ_CLIENTS.some(c => nameEl.value.startsWith(c.id));
       client = b.dataset['client'] as api.ClientId;
       body.querySelectorAll('[data-client]').forEach(x => x.classList.toggle('active', x === b));
+      if (pathRow) pathRow.style.display = client === 'custom' ? '' : 'none';
       if (prevDefault || !nameEl?.value) suggest();
     }));
     if (nameEl) suggest();
@@ -363,6 +410,12 @@ function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
       const allProfiles = profBox.querySelector<HTMLInputElement>('#w-all')?.checked ?? false;
       const profiles = allProfiles ? ['*'] : [...profBox.querySelectorAll<HTMLInputElement>('[data-prof]:checked')].map(c => c.value);
       if (!profiles.length) { toast('Pick at least one profile', 'error'); return; }
+      let configPath: string | undefined;
+      if (client === 'custom') {
+        configPath = pathEl?.value.trim() ?? '';
+        if (!configPath) { toast("Enter the path to the app's mcp.json file", 'error'); pathEl?.focus(); return; }
+        customConfigPath = configPath;
+      }
       const canWrite = body.querySelector<HTMLInputElement>('#w-write')?.checked ?? false;
       let agentId = reconnect?.id;
       const name = nameEl?.value.trim() ?? reconnect?.name ?? '';
@@ -372,7 +425,7 @@ function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
         if (existing?.revoked_at !== null && existing) { toast('A revoked key used this name. Pick another one.', 'error'); return; }
         if (existing) agentId = existing.id;
       }
-      await stepRun({ client, profiles, can_write: canWrite, ...(agentId ? { agent_id: agentId } : { name }) }, name);
+      await stepRun({ client, profiles, can_write: canWrite, ...(agentId ? { agent_id: agentId } : { name }), ...(configPath ? { config_path: configPath } : {}) }, name);
     });
   }
 
@@ -427,7 +480,7 @@ function openConnectWizard(agents: AgentKey[], reconnect: AgentKey | null) {
     stopWait = off;
   }
 
-  void api.connectClients().then(r => { detected = r.clients; platform = r.platform; if (body.querySelector('[data-client]')) stepChoose(); }).catch(() => undefined);
+  void api.connectClients().then(r => { detected = r.clients; platform = r.platform; updateClientStates(); }).catch(() => undefined);
   void platform;
   stepChoose();
 }

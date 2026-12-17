@@ -8,8 +8,9 @@
  * never printed, and never passed on a command line.
  *
  * Test hooks: CLAUDE_CONFIG_DIRS (";"-separated) replaces the Claude Desktop
- * search, ANTIGRAVITY_CONFIG_FILES (";") the Antigravity one, and
- * VAULTF_CLAUDE_CLI the path of the claude command.
+ * search, ANTIGRAVITY_CONFIG_FILES (";") the Antigravity one,
+ * FREEBUFF_CONFIG_FILES (";") the Freebuff one, and VAULTF_CLAUDE_CLI the path
+ * of the claude command.
  */
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -17,12 +18,14 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 
-export type ClientId = 'claude-desktop' | 'claude-code' | 'antigravity';
+export type ClientId = 'claude-desktop' | 'claude-code' | 'antigravity' | 'freebuff' | 'custom';
 
 export const CLIENTS: Record<ClientId, { name: string; keyHint: string }> = {
   'claude-desktop': { name: 'Claude Desktop', keyHint: 'claude-desktop' },
   'claude-code': { name: 'Claude Code', keyHint: 'claude-code' },
   antigravity: { name: 'Google Antigravity', keyHint: 'antigravity' },
+  freebuff: { name: 'Freebuff', keyHint: 'freebuff' },
+  custom: { name: 'Other MCP app', keyHint: 'my-agent' },
 };
 
 export function isClientId(v: unknown): v is ClientId {
@@ -87,6 +90,36 @@ export function antigravityFiles(): string[] {
   const legacy = join(home(), '.gemini', 'antigravity', 'mcp_config.json');
   if (existsSync(legacy)) files.push(legacy);
   return files;
+}
+
+/**
+ * Freebuff loads global MCP servers from ~/.agents/mcp.json.
+ * (~/.freebuff/mcp.json is Freebuff's internal manifest cache.)
+ */
+export function freebuffFiles(): string[] {
+  if (process.env['FREEBUFF_CONFIG_FILES']) return process.env['FREEBUFF_CONFIG_FILES'].split(';').filter(Boolean);
+  return [join(home(), '.agents', 'mcp.json')];
+}
+
+export function isFreebuffDetected(): boolean {
+  if (process.env['FREEBUFF_CONFIG_FILES']) return true;
+  return [
+    join(home(), '.freebuff'),
+    join(home(), '.config', 'manicode', 'freebuff.exe'),
+    join(home(), '.config', 'manicode', 'freebuff-metadata.json'),
+    join(home(), '.agents', 'mcp.json'),
+  ].some((p) => existsSync(p));
+}
+
+export function resolveCustomConfigPath(rawPath: string): string {
+  const trimmed = rawPath.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+  if (!trimmed || !/\.json$/i.test(trimmed)) {
+    throw new ConnectError('Give the full path to a .json MCP config file (for example ~/.cursor/mcp.json).');
+  }
+  const expanded = /^~(?:[\\/]|$)/.test(trimmed)
+    ? join(home(), trimmed.slice(1).replace(/^[\\/]+/, ''))
+    : trimmed;
+  return resolve(expanded);
 }
 
 export class ConnectError extends Error {}
@@ -232,14 +265,24 @@ export function serverEntry(key: string, client: ClientId): Record<string, unkno
 export interface WriteResult { files: string[]; backups: string[] }
 
 /** Writes the key into the app's config. Throws ConnectError with a readable message. */
-export function writeClientConfig(client: ClientId, key: string): WriteResult {
+export function writeClientConfig(client: ClientId, key: string, opts: { configPath?: string } = {}): WriteResult {
   const entry = serverEntry(key, client);
   if (client === 'claude-code') {
     const r = addToClaudeCode(entry);
     if (!r.ok) throw new ConnectError(r.message);
     return { files: ['Claude Code user settings (claude mcp, user scope)'], backups: [] };
   }
-  const files = client === 'antigravity' ? antigravityFiles() : claudeDesktopFiles();
+  if (client === 'custom') {
+    if (!opts.configPath) throw new ConnectError("Enter the path to the app's mcp.json file");
+    const target = resolveCustomConfigPath(opts.configPath);
+    const backup = mergeInto(target, entry);
+    return { files: [target], backups: backup ? [backup] : [] };
+  }
+  const files = client === 'antigravity'
+    ? antigravityFiles()
+    : client === 'freebuff'
+      ? freebuffFiles()
+      : claudeDesktopFiles();
   const backups: string[] = [];
   for (const f of files) {
     const b = mergeInto(f, entry);
@@ -256,6 +299,13 @@ export function nextSteps(client: ClientId): string[] {
   ];
   if (client === 'claude-code') return [
     'Start a new Claude Code session (sessions that are already open keep their old servers). Run /mcp to see vaultf.',
+  ];
+  if (client === 'freebuff') return [
+    'Start a new Freebuff session (or restart it). VaultF was added to ~/.agents/mcp.json.',
+    'If Freebuff prompts you to approve or enable the vaultf MCP server, accept it (or enable it via /mcp).',
+  ];
+  if (client === 'custom') return [
+    'Restart the app (or reload its MCP servers) so it loads the new vaultf entry from that config file.',
   ];
   return [
     'In Antigravity open the MCP servers panel (... > MCP Servers) and press refresh or restart on "vaultf", or restart Antigravity.',
@@ -277,6 +327,7 @@ export interface ClientInfo {
 export function detectClients(): ClientInfo[] {
   const cd = claudeDesktopFiles();
   const ag = antigravityFiles();
+  const fb = freebuffFiles();
   const cli = findClaudeCli();
   return [
     {
@@ -292,6 +343,18 @@ export function detectClients(): ClientInfo[] {
       detected: existsSync(join(home(), '.gemini')) || Boolean(process.env['ANTIGRAVITY_CONFIG_FILES']),
       configured: ag.some(hasVaultfEntry),
       where: ag.join('; '),
+    },
+    {
+      id: 'freebuff', name: CLIENTS.freebuff.name,
+      detected: isFreebuffDetected(),
+      configured: fb.some(hasVaultfEntry),
+      where: fb.join('; '),
+    },
+    {
+      id: 'custom', name: CLIENTS.custom.name,
+      detected: true,
+      configured: false,
+      where: 'Any mcp.json file path',
     },
   ];
 }
